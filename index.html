@@ -498,6 +498,7 @@ body.lang-ar{font-family:"Noto Sans Arabic","Segoe UI",var(--body,system-ui),san
 <body data-motion="on">
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div class="shell">
+  <div class="scrim" id="scrim"></div>
   <aside class="side glass" id="side" aria-label="Main navigation"></aside>
   <div class="main">
     <header class="topbar glass">
@@ -510,7 +511,6 @@ body.lang-ar{font-family:"Noto Sans Arabic","Segoe UI",var(--body,system-ui),san
     <main class="view" id="app" tabindex="-1"><section class="hero glass" id="nojs"><h1>📱 Open OLRev properly</h1><p>This screen is a file preview (from WhatsApp, Files or Mail), which shows the page but does not run apps, so OLRev cannot start here.</p><p><b>On iPhone or iPad:</b> open <a href="https://octrainhash.github.io/olrev/">octrainhash.github.io/olrev</a> in <b>Safari</b>, then Share → <b>Add to Home Screen</b>. It then works offline too.</p><p><b>On a laptop:</b> unzip OLRev.zip and open the app in the Windows, Mac or Linux folder, or open the link above in Chrome or Edge.</p></section></main>
   </div>
 </div>
-<div class="scrim" id="scrim"></div>
 <aside class="ai glass" id="ai" aria-label="AI tutor">
   <div class="ai-h"><div class="logo">✨</div><div><b>Rev, your AI tutor</b><small id="ai-model">Claude Sonnet 5.5 · medium effort</small></div><span class="spacer"></span>
     <button class="iconbtn" id="ai-clear" type="button" aria-label="New chat" data-tip="Start a new chat">🧹</button>
@@ -845,7 +845,7 @@ function renderSide(){
   h+='<div class="lbl">'+T("Practice")+'</div>'+nb("✍️","Exam questions","exq","Past-paper style long and structured questions with full-mark model answers, in the real Cambridge format")+nb("🃏","Study session","study","Build your own flashcard session from any subjects, topics and card types",due?due+" due":"")+nb("📝","Quiz & exam mode","quiz","MCQ practice and timed exams generated from all the tables, with explanations for every option")+nb("🏦","MCQ & BCQ bank","bank","Best choice questions for every subject, with explanations, offline",bankTotal()?bankTotal():"");
   h+='<div class="lbl">Exam prep</div>'+nb("🎯","Weak topics","weak","Your accuracy for every topic, and one tap to fix the weakest")+nb("🏁","Mock exam","mock","A full timed MCQ paper for any subject, with the real number of questions and time, and a breakdown")+nb("📜","Past papers","papers","Upload past papers: Rev sorts every question by topic and shows what repeats")+nb("⚡","Rapid review","rapid","Mnemonics, one-liners and exam pearls for the night before")+nb("🏆","My results","results","Log your real exam marks and compare them with your mocks")+nb("👥","Study group","group","Challenge friends on the same MCQs, with a leaderboard");
   h+='<div class="lbl">Cheat sheets</div>'+nb("📊","Cheat sheets","atlas-"+ORDER[0],"Every table and quick-reference sheet across all subjects");
-  h+='<div class="lbl">You</div>'+nb("📂","My files","files","Upload past papers, syllabus, marking schemes, notes or photos. Rev reads them for you",FILES.length?FILES.length:"")+nb("📖","Glossary","glossary","Every term you can hover over, A to Z")+nb("🗂️",T("Saved"),"saved","Everything you made, with a 🗑️ to delete any of it. Plus backups")+nb("🔄","Sync & share","sync","Keep your devices in step and share decks with friends")+nb("📈","Progress","stats","Stats, streak and quiz history")+nb("⚙️","Settings & themes","settings","Name, exam system, exam date, colors, dark mode, AI and backups")+nb("📲","Install & offline","install","Use OLRev as an app on phone, tablet and laptop");
+  h+='<div class="lbl">You</div>'+nb("📂","My files","files","Upload past papers, syllabus, marking schemes, notes or photos. Rev reads them for you",FILES.length?FILES.length:"")+nb("📖","Glossary","glossary","Every term you can hover over, A to Z")+nb("🗂️",T("Saved"),"saved","Everything you made, with a 🗑️ to delete any of it. Plus backups")+nb("🔄","Sync & share","sync","Keep your devices in step and share decks with friends")+nb("📈","Progress","stats","Stats, streak and quiz history")+nb("⚙️","Settings & themes","settings","Name, exam system, exam date, colors, dark mode, AI and backups")+nb("📲","Install & offline","install","Use OLRev as an app on phone, tablet and laptop")+nb("🧭","App tutorial","tour","Replay the step-by-step tour of OLRev");
   h+='</nav><div class="foot">'+(dl!=null?(dl>0?"⏳ "+plural(dl,"day")+" to your exam":dl===0?"🍀 Exam day. You've got this.":"🎉 Exam done!"):"Set your exam date in Settings")+' · 🔥 '+streak()+'</div>';
   $("#side").innerHTML=h; translateSide();
 }
@@ -1481,7 +1481,7 @@ function act(a, el){
   }
 }
 document.addEventListener("click",function(e){
-  var g=e.target.closest("[data-go]"); if(g && !e.target.closest("#tip")){ var to=g.dataset.go; if(to==="home") to=""; if(g.closest(".ai")) closeAIOnMobile(); go(to); return; }
+  var g=e.target.closest("[data-go]"); if(g && !e.target.closest("#tip")){ var to=g.dataset.go; if(to==="tour"){ $("#side").classList.remove("open"); $("#scrim").classList.remove("show"); window.olTour&&olTour(); return; } if(to==="home") to=""; if(g.closest(".ai")) closeAIOnMobile(); go(to); return; }
   var a=e.target.closest("[data-act]"); if(a && !a.closest("#tip")){ act(a.dataset.act,a); }
 });
 document.addEventListener("input",function(e){ if(e.target.dataset && e.target.dataset.note){ var id=e.target.dataset.note; if(e.target.value.trim()) NOTES[id]=e.target.value; else delete NOTES[id]; saveAll(); } });
@@ -5075,17 +5075,88 @@ window.__olrev={addFiles:addFiles,files:function(){ return FILES; },render:rende
 @keyframes nkFlip{from{opacity:0;transform:perspective(900px) rotateX(18deg) translateY(30px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes nkBg{from{opacity:0}to{opacity:1}}
 @keyframes nkOut{to{opacity:0;visibility:hidden}}
+#olTour{position:fixed;inset:0;z-index:9999;animation:nkBg .3s ease}
+#olTour.ot-out{animation:nkOut .3s ease forwards}
+#olTour .ot-hole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(4,10,25,.74),0 0 0 3px #4da3ff,0 0 24px 6px rgba(77,163,255,.55);transition:all .35s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+#olTour .ot-card{position:fixed;padding:20px 20px 16px;border-radius:20px;background:linear-gradient(160deg,#13284d,#0b1730);border:1px solid rgba(255,255,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.5);color:#f2f6ff;transition:left .35s cubic-bezier(.2,.8,.2,1),top .35s cubic-bezier(.2,.8,.2,1);font-family:inherit}
+#olTour .ot-card.ot-in{animation:nkIn .4s ease}
+#olTour .ot-n{font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:#9fc4ff;min-height:1em}
+#olTour h3{margin:4px 0 8px;font-size:1.25rem;color:#fff}
+#olTour p{margin:0;line-height:1.55;color:#dbe6fb;font-size:.95rem}
+#olTour .ot-dots{display:flex;flex-wrap:wrap;gap:5px;margin:14px 0 12px}
+#olTour .ot-dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22)}#olTour .ot-dots i.on{background:#4da3ff;width:18px;border-radius:4px}
+#olTour .ot-b{display:flex;align-items:center;gap:8px}#olTour .ot-b span{flex:1}
+#olTour button{font:inherit;font-size:.9rem;padding:8px 14px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer}
+#olTour .ot-go{background:linear-gradient(135deg,#1f7bff,#5b4dff);border-color:transparent;font-weight:600}
+#olTour .ot-skip{background:none;border:none;color:#9fb3cc;padding:8px 4px}
+@media (prefers-reduced-motion:reduce){#olTour *,#olTour{transition:none!important;animation:none!important}}
 @media (prefers-reduced-motion:reduce){#nkIntro *,#nkIntro{animation-duration:.01s!important;animation-delay:0s!important}}
 </style>
 <script>
-(function(){ try{ if(localStorage.getItem("olrev-intro-seen")) return; }catch(e){}
-  var d=document.createElement("div"); d.id="nkIntro"; d.setAttribute("role","dialog"); d.setAttribute("aria-label","Welcome to OLRev");
-  var sp=function(t,d0,step){ return t.split('').map(function(c,i){ return c===' '?' ':'<span class="nk-ch" style="animation-delay:'+(d0+i*step).toFixed(2)+'s">'+c+'</span>'; }).join(''); };
-  var L=[['<div class="nk-plane">🎓</div>',.3],['<h1>'+sp('OLRev',.8,.07)+'</h1>',.7],['<p class="nk-sub">O Level revision for City School students</p>',1.1],['<p class="nk-by">Built with effort by<br><b class="nk-glow">'+sp('Hamdan bin Navaid',1.9,.06)+'</b></p>',1.7],['<button type="button" id="nkGo">Let\u2019s start</button>',2.8]];
-  d.innerHTML='<div class="nk-card">'+L.map(function(x){ return '<div class="nk-l" style="animation-delay:'+x[1]+'s">'+x[0]+'</div>'; }).join("")+'</div>';
-  var done=function(){ try{ localStorage.setItem("olrev-intro-seen","1"); }catch(e){} d.classList.add("nk-out"); setTimeout(function(){ d.remove(); },550); };
-  var add=function(){ document.body.appendChild(d); d.querySelector("#nkGo").addEventListener("click",done); };
-  if(document.body) add(); else document.addEventListener("DOMContentLoaded",add);
+(function(){
+  var M=function(){ return innerWidth<900; };
+  var S=[
+    {t:"👋 Hello, welcome to OLRev!",x:"OLRev is your O Level revision app for Physics, Chemistry, Maths, Computer Science, Islamiyat and Pakistan Studies. This quick tour shows you where everything is and how to use it. It takes about a minute.",go:"Show me around"},
+    {s:"#menu-btn",m:1,t:"☰ The menu",x:"Tap this button to open the menu. Every part of OLRev lives in there."},
+    {s:'#side [data-go="m-m01"]',d:1,t:"📚 Your subjects",x:"Click a subject to open it. You'll see every topic, its flashcards, notes and tables. The % shows how much of that subject you already know."},
+    {s:'#side [data-go="notes"]',d:1,t:"📒 Notes",x:"Full notes for every topic, with diagrams. Pick a subject, then a topic (for example Life in Makkah › Migration to Abyssinia). You can highlight, add sticky notes and draw with the pen."},
+    {s:'#side [data-go="teach"]',d:1,t:"🎓 Teach me",x:"Type any topic and Rev, your AI tutor, explains it step by step. Ask for diagrams and graphs and Rev draws them or finds pictures. It checks you understood at the end."},
+    {s:'#side [data-go="exq"]',d:1,t:"✍️ Exam questions",x:"Real Cambridge-style questions with full-mark model answers. Filter by subject, topic and marks (only 7-markers on one topic, for example). Type your answer, or tap 📷 to photograph your handwritten work (it isn't saved to your gallery). Rev marks it. You can also make your own sample papers here, full or partial."},
+    {s:'#side [data-go="study"]',d:1,t:"🃏 Study session",x:"Flashcards. Choose subjects, topics and card types, then flip each card and rate yourself. Cards you get wrong come back sooner, so you remember them."},
+    {s:'#side [data-go="quiz"]',d:1,t:"📝 Quiz & exam mode",x:"Quick MCQ quizzes or timed exams on any topic, with an explanation for every option."},
+    {s:'#side [data-go="bank"]',d:1,t:"🏦 MCQ bank",x:"Thousands of exam-style MCQs, sorted by subject and topic. They work offline too."},
+    {s:'#side [data-go="mock"]',d:1,t:"🏁 Mock exam",x:"A full timed paper with the real number of questions and time, then a breakdown of where you lost marks."},
+    {s:'#side [data-go="weak"]',d:1,t:"🎯 Weak topics",x:"Shows your accuracy in every topic. One tap starts practice on your weakest ones."},
+    {s:'#side [data-go="library"]',d:1,t:"📖 Papers & books",x:"Syllabuses, past papers, mark schemes and examiner reports. Tap 🔗 Open to read them online."},
+    {s:'#side [data-go="settings"]',d:1,t:"⚙️ Settings",x:"Set your name, choose Midterm (Class 10) or Full syllabus (pre-mocks, mocks and CIE), add your exam date, and change colors or dark mode."},
+    {s:"#gsearch",t:"🔎 Search everything",x:"Type any word to find flashcards, notes and glossary terms across every subject. On a laptop, press Ctrl+K."},
+    {s:"#ai-btn",t:"✨ Ask AI",x:"Opens Rev, your AI tutor. Ask it anything: “explain bearings with a diagram”, “quiz me on the Khilafat Movement” or “mark my answer”. Rev can also take you to any part of the app."},
+    {t:"🎉 You're all set!",x:"A good way to start: open Exam questions or a Study session on today's topic. You can replay this tour anytime from 🧭 App tutorial in the menu.",go:"Start revising"}
+  ];
+  var o,hole,card,i=0,el=null;
+  function side(open){ var s=document.getElementById("side"),sc=document.getElementById("scrim"); if(!s) return; if(open){ s.classList.add("open"); sc&&sc.classList.add("show"); } else { s.classList.remove("open"); sc&&sc.classList.remove("show"); } }
+  function vis(e){ if(!e) return false; var r=e.getBoundingClientRect(); return r.width>0&&r.height>0; }
+  function steps(){ return S.filter(function(s){ return !s.m||M(); }); }
+  function place(){
+    var st=steps()[i], w=Math.min(360,innerWidth-24), r=el&&vis(el)?el.getBoundingClientRect():null, x,y;
+    card.style.width=w+"px";
+    if(!r){ hole.style.cssText="left:50%;top:50%;width:0;height:0"; x=(innerWidth-w)/2; y=Math.max(12,(innerHeight-card.offsetHeight)/2); }
+    else{
+      var p=6; hole.style.cssText="left:"+(r.left-p)+"px;top:"+(r.top-p)+"px;width:"+(r.width+2*p)+"px;height:"+(r.height+2*p)+"px";
+      var h=card.offsetHeight;
+      if(r.right+16+w<innerWidth-8 && st.d){ x=r.right+16; y=r.top+r.height/2-h/2; }
+      else if(r.bottom+14+h<innerHeight-8){ x=r.left+r.width/2-w/2; y=r.bottom+14; }
+      else { x=r.left+r.width/2-w/2; y=r.top-14-h; }
+      x=Math.max(12,Math.min(x,innerWidth-w-12)); y=Math.max(12,Math.min(y,innerHeight-h-12));
+    }
+    card.style.left=x+"px"; card.style.top=y+"px";
+  }
+  function show(){
+    var L=steps(), st=L[i];
+    if(st.s){ side(!!(st.d&&M())); } else side(false);
+    el=st.s?document.querySelector(st.s):null;
+    if(st.s==="#gsearch"&&el&&!vis(el)) el=el.closest(".search")||el;
+    card.innerHTML='<div class="ot-n">'+(st.go?'':'Step '+i+' of '+(L.length-2))+'</div><h3>'+st.t+'</h3><p>'+st.x+'</p><div class="ot-dots">'+L.map(function(_,k){ return '<i'+(k===i?' class="on"':'')+'></i>'; }).join("")+'</div><div class="ot-b">'+
+      (i===L.length-1?'':'<button type="button" data-t="skip" class="ot-skip">Skip tour</button>')+'<span></span>'+
+      (i>0&&i<L.length-1?'<button type="button" data-t="back">Back</button>':'')+'<button type="button" data-t="next" class="ot-go">'+(st.go||'Next')+'</button></div>';
+    card.classList.remove("ot-in"); void card.offsetWidth; card.classList.add("ot-in");
+    if(el&&vis(el)&&el.scrollIntoView) try{ el.scrollIntoView({block:"nearest"}); }catch(e){}
+    place(); setTimeout(place,360);
+    var b=card.querySelector(".ot-go"); b&&b.focus({preventScroll:true});
+  }
+  function end(){ try{ localStorage.setItem("olrev-intro-seen","1"); }catch(e){} side(false); o.classList.add("ot-out"); removeEventListener("resize",place); document.removeEventListener("keydown",key); setTimeout(function(){ o.remove(); },350); }
+  function nav(d){ var n=steps().length; i+=d; if(i<0) i=0; if(i>=n) return end(); show(); }
+  function key(e){ if(e.key==="Escape") end(); else if(e.key==="ArrowRight") nav(1); else if(e.key==="ArrowLeft") nav(-1); }
+  window.olTour=function(){
+    if(document.getElementById("olTour")) return; i=0;
+    o=document.createElement("div"); o.id="olTour"; o.setAttribute("role","dialog"); o.setAttribute("aria-label","OLRev tutorial");
+    o.innerHTML='<div class="ot-hole"></div><div class="ot-card"></div>'; document.body.appendChild(o);
+    hole=o.querySelector(".ot-hole"); card=o.querySelector(".ot-card");
+    o.addEventListener("click",function(e){ var b=e.target.closest("[data-t]"); if(!b) return; var t=b.dataset.t; if(t==="skip") end(); else nav(t==="back"?-1:1); });
+    addEventListener("resize",place); document.addEventListener("keydown",key); show();
+  };
+  var start=function(){ try{ if(localStorage.getItem("olrev-intro-seen")) return; }catch(e){} setTimeout(window.olTour,700); };
+  if(document.readyState==="complete") start(); else addEventListener("load",start);
 })();
 </script>
 </body>
