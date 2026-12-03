@@ -334,6 +334,7 @@ mark.uh{color:inherit;border-radius:3px;cursor:pointer}
 .hl-yellow{background:#ffe066b0}.hl-green{background:#8ce99ab0}.hl-pink{background:#fcc2d7c0}.hl-blue{background:#a5d8ffc0}
 #selbar{position:fixed;z-index:180;display:flex;gap:4px;padding:6px;border-radius:14px}
 #selbar button{border:0;background:none;font-size:1.05rem;width:34px;height:34px;border-radius:10px;cursor:pointer}
+#selbar .sel-exp{width:auto;padding:0 10px;font-size:.88rem;font-weight:600;white-space:nowrap}
 #selbar button:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 #selbar .hlbtn{border:2px solid #fff8;width:28px;height:28px;margin:3px;border-radius:50%}
 /* ink */
@@ -782,7 +783,7 @@ document.addEventListener("selectionchange",function(){
     var sel=window.getSelection(); if(!sel || sel.isCollapsed) return;
     var txt=sel.toString().trim(); if(!txt || txt.length>60 || txt.split(/\s+/).length>5) return;
     var node=sel.anchorNode && (sel.anchorNode.nodeType===1?sel.anchorNode:sel.anchorNode.parentNode);
-    if(!node || !node.closest || !node.closest("#app .card, #app table, #app .readlist, #app .opt, .msg.bot")) return;
+    if(!node || !node.closest || !node.closest("#app, .msg.bot") || node.closest("input,textarea,[contenteditable],#nhtml,.notebody,.mypage-body,.bk-body,.sticky")) return;
     var r=sel.getRangeAt(0).getBoundingClientRect(); if(!r || (!r.width && !r.height)) return;
     var gi=glossIndex(txt);
     tip.innerHTML=(gi>=0?"<b>"+esc(GLOSS[gi].t)+"</b>"+esc(GLOSS[gi].d):"<b>"+esc(txt)+"</b>Want this explained?")+'<div class="tipact"><button class="btn sm" data-tipact="word" data-term="'+esc(txt)+'">✨ Explain "'+esc(txt.length>24?txt.slice(0,24)+"…":txt)+'"</button></div>';
@@ -836,6 +837,11 @@ function render(fromHash){
   linkGloss(app);
   try{ placeStickies(); }catch(e){}
 }
+/* pages that redraw themselves later (tabs, filters, uploads, async loads) also get glossary terms with ✨ Explain more */
+(function(){ if(!window.MutationObserver||!app) return; var Q=[], T=null, busy=false;
+  var mo=new MutationObserver(function(ms){ if(busy) return; ms.forEach(function(m){ [].forEach.call(m.addedNodes,function(n){ if(n.nodeType===1&&!(n.classList&&n.classList.contains("g"))) Q.push(n); }); }); if(Q.length){ clearTimeout(T); T=setTimeout(run,250); } });
+  function run(){ var L=Q; Q=[]; if(ROUTE&&ROUTE.name==="book") return; busy=true; try{ L.forEach(function(n){ if(n.isConnected&&app.contains(n)&&!(n.closest&&n.closest("input,textarea,[contenteditable],.bk-stage"))) linkGloss(n); }); }catch(e){} busy=false; mo.takeRecords(); }
+  mo.observe(app,{childList:true,subtree:true}); })();
 function setCrumbs(list){
   crumbs.innerHTML=list.map(function(c,i){ return (i?'<span>/</span>':'')+(c[1]!=null?'<button type="button" data-go="'+c[1]+'">'+esc(c[0])+'</button>':'<span>'+esc(c[0])+'</span>'); }).join("");
 }
@@ -2251,7 +2257,7 @@ function removeHighlight(id){ if(!NREAD) return; NREAD.ann.hl=(NREAD.ann.hl||[])
 /* selection toolbar (notes and cards) */
 var SELBAR=null;
 function selBar(){ if(SELBAR) return SELBAR; var d=document.createElement("div"); d.id="selbar"; d.className="glass"; d.hidden=true;
-  d.innerHTML=["yellow","green","pink","blue"].map(function(c){ return '<button type="button" class="hlbtn hl-'+c+'" data-hl="'+c+'" aria-label="Highlight '+c+'"></button>'; }).join("")+'<button type="button" data-sel="sticky" data-tip="Sticky note here">🗒️</button><button type="button" data-sel="explain" data-tip="Ask Rev to explain">✨</button><button type="button" data-sel="copy" data-tip="Copy">📋</button>';
+  d.innerHTML=["yellow","green","pink","blue"].map(function(c){ return '<button type="button" class="hlbtn hl-'+c+'" data-hl="'+c+'" aria-label="Highlight '+c+'"></button>'; }).join("")+'<button type="button" data-sel="sticky" data-tip="Sticky note here">🗒️</button><button type="button" data-sel="explain" class="sel-exp" data-tip="Ask Rev to explain this in more detail">✨ Explain more</button><button type="button" data-sel="copy" data-tip="Copy">📋</button>';
   document.body.appendChild(d); SELBAR=d;
   ["pointerdown","mousedown","touchstart"].forEach(function(ev){ d.addEventListener(ev,function(e){ if(ev!=="touchstart") e.preventDefault(); },{passive:ev!=="touchstart"?false:true}); });
   d.addEventListener("click",function(e){ var b=e.target.closest("button"); if(!b) return; var sel=window.getSelection(); if(!sel.rangeCount){ d.hidden=true; return; } var r=sel.getRangeAt(0), txt=sel.toString().trim();
@@ -2263,7 +2269,7 @@ function selBar(){ if(SELBAR) return SELBAR; var d=document.createElement("div")
   return d; }
 function showSelBar(){ var sel=window.getSelection(); if(!sel||sel.isCollapsed||!sel.rangeCount){ if(SELBAR) SELBAR.hidden=true; return; }
   var r=sel.getRangeAt(0), host=r.commonAncestorContainer.nodeType===1?r.commonAncestorContainer:r.commonAncestorContainer.parentNode;
-  if(!host.closest || !host.closest("#nhtml, .card .ans, .notebody, .tblock, .msg.bot, .mypage-body, .bk-body")){ if(SELBAR) SELBAR.hidden=true; return; }
+  if(!host.closest || !host.closest("#app, .msg.bot, .bk-body") || host.closest("input,textarea,[contenteditable]:not(#nhtml):not(.notebody),.sticky,#selbar")){ if(SELBAR) SELBAR.hidden=true; return; }
   var rc=r.getBoundingClientRect(), d=selBar(); d.hidden=false; var w=d.offsetWidth||240;
   d.style.left=Math.max(8,Math.min(innerWidth-w-8,rc.left+rc.width/2-w/2))+"px"; d.style.top=Math.max(8,rc.top-52)+"px"; }
 document.addEventListener("selectionchange",debounce(showSelBar,180));
