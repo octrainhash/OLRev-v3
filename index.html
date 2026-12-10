@@ -6035,6 +6035,54 @@ TOOLS.push({name:"open_link",description:"Open any link for the student: inside=
     var w=null; try{ w=window.open(u,"_blank","noopener"); }catch(e){} if(!w){ var a=document.createElement("a"); a.href=u; a.target="_blank"; a.rel="noopener"; document.body.appendChild(a); a.click(); a.remove(); } return {opened:u}; }});
 if(/[?&]olrevtest=1/.test(location.search)) window.__olrevTools=TOOLS;
 
+/* ---------- Rev full access (shared): tests from the question bank by topic, and operating any control on screen including typing ---------- */
+function rfLow(x){ return String(x||"").toLowerCase(); }
+function rfPut(t){ for(var k=TOOLS.length-1;k>=0;k--) if(TOOLS[k].name===t.name) TOOLS.splice(k,1); TOOLS.push(t); }
+function rfMod(x){ if(!x) return null; var q=rfLow(x); var m=DATA.filter(function(d){ return d.id===q||rfLow(d.name).indexOf(q)>=0||(d.short&&rfLow(d.short)===q); })[0]; return m?m.id:null; }
+function rfSubj(x){ if(!x) return null; var q=rfLow(x); return ORDER.filter(function(k){ var s=SUBJ[k]||{}; return k===q||rfLow(s.name).indexOf(q)>=0||rfLow(s.short)===q; })[0]||null; }
+function rfArr(v,fn){ if(v==null||v==="") return []; return (Array.isArray(v)?v:[v]).map(fn).filter(Boolean); }
+function rfPool(i){ var mods=rfArr(i.modules||i.module,rfMod), subs=rfArr(i.subjects||i.subject,rfSubj), tops=rfArr(i.topics||i.topic,function(t){ return rfLow(t).trim(); }), kw=rfArr(i.keywords||i.keyword,function(t){ return rfLow(t).trim(); });
+  var seen=typeof BSEEN!=="undefined"?BSEEN:{}, wrong=typeof BW!=="undefined"?BW:{};
+  var pool=bankAll().filter(function(q){
+    if(mods.length&&mods.indexOf(q.mod)<0) return false;
+    if(subs.length&&q.subj&&subs.indexOf(q.subj)<0) return false;
+    if(tops.length&&!tops.some(function(t){ return rfLow(q.topic).indexOf(t)>=0; })) return false;
+    if(kw.length){ var txt=rfLow(q.stem+" "+(q.options||[]).join(" ")+" "+q.topic); if(!kw.some(function(k){ return txt.indexOf(k)>=0; })) return false; }
+    if(i.difficulty&&i.difficulty!=="Mixed"&&q.difficulty!==i.difficulty) return false;
+    if(i.only==="unseen"&&seen[q.id]) return false;
+    if(i.only==="wrong"&&!wrong[q.id]) return false;
+    return true; });
+  return {pool:pool,mods:mods,subs:subs,tops:tops,kw:kw}; }
+rfPut({name:"question_bank_overview",description:"See what is in the MCQ question bank: counts per subject (module) and the topics with counts. Optional module filter. Use before start_bank_test to pick real topic names.",
+  inputSchema:{type:"object",properties:{module:{type:"string"}}},
+  execute:function(i){ var r=rfPool({module:i.module}), by={}, tp={};
+    r.pool.forEach(function(q){ var k=(MOD[q.mod]||{}).name||"Other"; by[k]=(by[k]||0)+1; tp[q.topic]=(tp[q.topic]||0)+1; });
+    return {total:r.pool.length,by_subject:by,topics:Object.keys(tp).sort(function(a,b){ return tp[b]-tp[a]; }).slice(0,120).map(function(t){ return t+" ("+tp[t]+")"; })}; }});
+rfPut({name:"start_bank_test",description:"Start a test from the MCQ question bank right now. Filters (all optional): modules (subject names or ids), topics (words from topic names), keywords that must appear in the question, difficulty, only unseen or previously wrong. count = number of questions (default 20, up to 500, 0 = all that match). mode practice (instant feedback) or exam (timed, marks at the end).",
+  inputSchema:{type:"object",properties:{modules:{type:"array",items:{type:"string"}},topics:{type:"array",items:{type:"string"}},keywords:{type:"array",items:{type:"string"}},difficulty:{type:"string",enum:["Mixed","Easy","Medium","Hard"]},only:{type:"string",enum:["all","unseen","wrong"]},count:{type:"number"},mode:{type:"string",enum:["practice","exam"]},title:{type:"string"}}},
+  execute:function(i){ var r=rfPool(i); if(!r.pool.length) return {error:"No questions match. Call question_bank_overview to see subjects and topics."};
+    var n=i.count===0?r.pool.length:Math.min(Math.max(1,+i.count||20),500), items=shuffle(r.pool.slice()).slice(0,n).map(bankItem);
+    var nm=i.title||[r.mods.map(function(m){ return MOD[m].name; }).join(" + "),r.tops.join(", "),r.kw.length?"“"+r.kw.join(", ")+"”":""].filter(Boolean).join(" · ")||"Question bank";
+    startQuiz(items,nm,i.mode||"practice"); closeAIOnMobile(); return {started:items.length,matched:r.pool.length,title:nm}; }});
+function rfControls(){ var out=[]; [["#app","page"],["#side","menu"],["#ai","Rev panel"]].forEach(function(p){ var r=document.querySelector(p[0]); if(!r) return;
+  r.querySelectorAll("button,a[href],[data-go],[data-act],[role=tab],select,input,textarea").forEach(function(el){ if(el.offsetParent===null&&el.tagName!=="SELECT") return; if(el.type==="password"||el.type==="file") return;
+    var t=(el.getAttribute("aria-label")||el.textContent||el.placeholder||el.value||el.title||el.getAttribute("data-tip")||"").replace(/\s+/g," ").trim().slice(0,80); if(!t) return;
+    out.push({el:el,text:t,where:p[1],kind:/^(INPUT|TEXTAREA)$/.test(el.tagName)&&el.type!=="checkbox"&&el.type!=="radio"?"text box":el.tagName==="SELECT"?"dropdown":"button"}); }); });
+  return out; }
+rfPut({name:"screen_controls",description:"List every button, chip, tab, link, text box and dropdown visible on the current screen, the menu and the Rev panel, so you can operate any of them with press_control. Use this to do anything the student could do by tapping or typing.",inputSchema:{type:"object",properties:{filter:{type:"string"}}},
+  execute:function(i){ var f=rfLow(i.filter); return rfControls().map(function(c,k){ return {n:k,text:c.text,kind:c.kind,where:c.where}; }).filter(function(c){ return !f||rfLow(c.text).indexOf(f)>=0; }).slice(0,200); }});
+rfPut({name:"press_control",description:"Operate a control on screen by its number from screen_controls or by its text: press a button, chip, tab or link; choose a dropdown option (value); or type into a text box (value, submit=true to press Enter). Use for any action without a dedicated tool.",inputSchema:{type:"object",properties:{n:{type:"number"},text:{type:"string"},value:{type:"string"},submit:{type:"boolean"}}},
+  execute:function(i){ var C=rfControls(), c=null; if(i.n!=null) c=C[i.n]; if(!c&&i.text){ var q=rfLow(i.text); c=C.filter(function(x){ return rfLow(x.text)===q; })[0]||C.filter(function(x){ return rfLow(x.text).indexOf(q)>=0; })[0]; }
+    if(!c) return {error:"No control matches. Call screen_controls first."}; var el=c.el;
+    if(el.tagName==="SELECT"){ if(i.value==null) return {error:"Give value",options:[].map.call(el.options,function(o){ return o.textContent; })}; var o=[].filter.call(el.options,function(o){ return o.value===i.value||rfLow(o.textContent)===rfLow(i.value); })[0]; if(!o) return {error:"No such option"}; el.value=o.value; el.dispatchEvent(new Event("change",{bubbles:true})); return {set:c.text,to:o.textContent}; }
+    if(c.kind==="text box"){ el.focus(); el.value=i.value==null?"":String(i.value); el.dispatchEvent(new Event("input",{bubbles:true})); el.dispatchEvent(new Event("change",{bubbles:true})); if(i.submit) el.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true})); return {typed:c.text}; }
+    el.click(); return {pressed:c.text}; }});
+if(!TOOLS.some(function(t){ return t.name==="open_route"; })) rfPut({name:"open_route",description:"Open any in-app address directly, e.g. home, quiz, settings, or a subject/notes route.",inputSchema:{type:"object",properties:{route:{type:"string"}},required:["route"]},
+  execute:function(i){ var r=String(i.route||"").replace(/^#/,""); go(r); closeAIOnMobile(); return {opened:r}; }});
+if(!TOOLS.some(function(t){ return t.name==="read_screen"; })) rfPut({name:"read_screen",description:"Read all the text currently shown on the screen. Long pages come in parts: pass offset.",inputSchema:{type:"object",properties:{offset:{type:"number"}}},
+  execute:function(i){ var a=document.getElementById("app"), t=(a?a.innerText:"").replace(/\n{3,}/g,"\n\n"), off=+(i.offset||0); return {page:location.hash||"#home",text:t.slice(off,off+8000),next_offset:off+8000<t.length?off+8000:null}; }});
+INSTR+="\n- FULL ACCESS: you can do anything in this app that the student can. For a test from the question bank on a subject or topic (e.g. 'give me 25 questions on photosynthesis, exam mode'), call question_bank_overview if you need topic names, then start_bank_test. Use read_screen to see the screen, and screen_controls + press_control to press any button, chip or tab, pick dropdowns or type into boxes; open_route opens any page. Never say you cannot do something in the app: find the control and do it.";
+
 /* ---------- start ---------- */
 applyTheme();
 if(window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener && matchMedia("(prefers-color-scheme: dark)").addEventListener("change",function(){ if(S.mode==="system") applyTheme(); });
