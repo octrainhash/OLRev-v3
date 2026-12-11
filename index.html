@@ -1378,7 +1378,7 @@ function viewSettings(){
     '<div class="setrow"><label for="s-orm">OpenRouter model</label><input class="input" id="s-orm" value="'+esc(S.orModel)+'"></div><p class="setrow help hint">Default anthropic/claude-sonnet-5.5. For cheaper chats try anthropic/claude-haiku-5.5.</p>'+
     '<div class="row"><button type="button" class="btn sm ghost" data-act="gkey-clear">Remove Gemini key</button><button type="button" class="btn sm ghost" data-act="key-clear">Remove OpenRouter key</button></div></section>';
   h+='<section class="glass setgrid" style="padding:22px"><h2>💾 Backup your progress</h2><p class="hint" style="margin:0;font-size:.92rem">Progress lives on each device separately. Copy it here and paste it into OLRev on another device to move it across.</p>'+
-    '<div class="row"><button type="button" class="btn sm" data-act="exp-copy">📋 Copy backup</button>'+(IS_FILE?'<button type="button" class="btn sm ghost" data-act="exp-file">⬇️ Save backup file</button>':'')+'<label class="btn sm ghost" style="cursor:pointer">📂 Load backup file<input type="file" id="imp-file" accept=".json,application/json" hidden></label></div>'+
+    '<div class="row"><button type="button" class="btn sm" data-act="exp-copy">📋 Copy backup</button>'+(IS_FILE?'<button type="button" class="btn sm ghost" data-act="exp-file">⬇️ Save backup file</button>':'')+'<label class="btn sm ghost" style="cursor:pointer">📂 Load backup file<input type="file" id="imp-file" hidden></label></div>'+
     '<textarea id="imp-txt" placeholder="…or paste a backup here, then press Restore"></textarea><div class="row"><button type="button" class="btn sm ghost" data-act="imp-txt">♻️ Restore from pasted text</button><span class="spacer"></span><button type="button" class="btn sm warn" data-act="reset">Reset all progress</button></div></section>';
   app.innerHTML=h;
   $("#s-name").addEventListener("input",function(){ S.name=this.value.trim(); saveAll(); renderSide(); });
@@ -1524,7 +1524,7 @@ function act(a, el){
     case "gkey-clear": S.gemKey=""; saveAll(); aiInit(); render(); toast("Gemini key removed"); return;
     case "set-prov": S.provider=d.v; saveAll(); aiInit(); render(); toast(S.provider==="gemini"?(S.gemKey?"Rev now uses Gemini":"Now paste your Gemini key below"):(isOR()?"Rev now uses Claude via OpenRouter":"Now paste your OpenRouter key below")); return;
     case "exp-copy": { var txt=exportData(); if(navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){ toast("Backup copied. Paste it into Settings on another device."); },function(){ $("#imp-txt").value=txt; toast("Copy blocked: the backup is in the box below, copy it manually."); }); else { $("#imp-txt").value=txt; toast("Backup is in the box below."); } return; }
-    case "exp-file": { try{ var b=new Blob([exportData()],{type:"application/json"}); var aa=document.createElement("a"); aa.href=URL.createObjectURL(b); aa.download="olrev-backup-"+today()+".json"; document.body.appendChild(aa); aa.click(); aa.remove(); }catch(e){ toast("Download not allowed here; use Copy backup."); } return; }
+    case "exp-file": { try{ var b=new Blob([exportData()],{type:"application/json"}); var aa=document.createElement("a"); aa.href=URL.createObjectURL(b); aa.download="olrev-backup-"+today()+".olrev"; document.body.appendChild(aa); aa.click(); aa.remove(); }catch(e){ toast("Download not allowed here; use Copy backup."); } return; }
     case "imp-txt": importData($("#imp-txt").value); return;
     case "reset": if(!el.dataset.sure){ el.dataset.sure="1"; el.textContent="Tap again to erase all progress"; setTimeout(function(){ if(el.isConnected){ delete el.dataset.sure; el.textContent="Reset all progress"; } },4000); return; } SRS={}; BM={}; NOTES={}; QH=[]; MISS={}; DAYS={}; BW={}; saveAll(); toast("Progress reset (your MCQ & BCQ bank is kept)"); render(); return;
   }
@@ -2387,7 +2387,7 @@ function collectAll(){
   }).then(function(r){ return {app:"olrev",kind:"everything",v:2,exported:new Date().toISOString(),settings:settingsNoKeys(),srs:SRS,bookmarks:BM,cardNotes:NOTES,quiz:QH,miss:MISS,days:DAYS,bank:BANK,bankwrong:BW,mycards:MYCARDS,notesdone:NDONE,
       stickies:STICKIES,pages:r[0].filter(Boolean),annotations:r[1],teach:r[2].filter(Boolean),files:FILES}; });
 }
-function backupAll(){ collectAll().then(function(all){ downloadBlob(new Blob([JSON.stringify(all)],{type:"application/json"}),"OLRev backup "+new Date().toISOString().slice(0,10)+".json"); toast("Backup file saved. Keep it in Files, Drive or anywhere."); }); }
+function backupAll(){ collectAll().then(function(all){ downloadBlob(new Blob([JSON.stringify(all)],{type:"application/json"}),"OLRev backup "+new Date().toISOString().slice(0,10)+".olrev"); toast("Backup file saved. Keep it in Files, Drive or anywhere."); }); }
 function restoreAll(file){
   file.text().then(function(t){ var o=JSON.parse(t); if(!o||o.app!=="olrev") throw new Error("Not a OLRev backup");
     var jobs=[];
@@ -3917,7 +3917,7 @@ function deckExport(m,s,topic){ var cards=CARDS.filter(function(c){ return c.mod
   return kvKeys("ainote:").then(function(ks){ return Promise.all(ks.map(function(k){ return kvGet(k); })); }).then(function(all){ var ns=all.filter(function(x){ return x&&notes.some(function(n){ return n.id===x.id; }); });
     var qs=(BANK[m+"-"+s]||[]).filter(function(q){ return !topic||q.topic===topic; });
     var deck={app:"olrev",kind:"deck",v:1,title:(topic||MOD[m].name+" "+SUBJ[s].name),cards:cards,notes:ns,bank:qs,mod:m,subj:s};
-    downloadBlob(new Blob([JSON.stringify(deck)],{type:"application/json"}),"OLRev deck - "+deck.title.replace(/[\\/:*?"<>|]/g," ")+".json"); toast("Deck saved: send it to your friends"); }); }
+    downloadBlob(new Blob([JSON.stringify(deck)],{type:"application/json"}),"OLRev deck - "+deck.title.replace(/[\\/:*?"<>|]/g," ")+".olrev"); toast("Deck saved: send it to your friends"); }); }
 function deckImport(o){ var n=0; (o.cards||[]).forEach(function(c){ if(!BYID[c.id]&&addMyCard(c)){ MYCARDS.push(c); n++; } }); LS.set("mycards",MYCARDS);
   (o.bank||[]).forEach(function(q){ var k=q.mod+"-"+q.subj; BANK[k]=BANK[k]||[]; if(!BANK[k].some(function(x){ return x.id===q.id; })) BANK[k].push(q); }); saveBank();
   return Promise.all((o.notes||[]).map(function(x){ return kvSet("ainote:"+x.id,x).then(function(){ addAiNote(x); }); })).then(function(){ toast("📦 Imported "+n+" cards, "+(o.notes||[]).length+" notes, "+(o.bank||[]).length+" MCQs ✓"); }); }
@@ -3934,7 +3934,7 @@ PLUS.sync=function(){
   app.querySelectorAll("[data-sy]").forEach(function(b){ b.addEventListener("click",function(){ var a=b.dataset.sy;
     if(a==="save") backupAll();
     else if(a==="deck") deckExport($("#sh-m").value,$("#sh-s").value,$("#sh-t").value.trim());
-    else if(a==="auto") window.showSaveFilePicker({suggestedName:"OLRev sync.json",types:[{description:"OLRev sync",accept:{"application/json":[".json"]}}]}).then(function(hd){ SYNCH=hd; return kvSet("synchandle",hd); }).then(syncWrite).then(function(ok){ toast(ok?"Automatic sync is on ✓":"Couldn't write the sync file"); PLUS.sync(); }).catch(function(){}); }); });
+    else if(a==="auto") window.showSaveFilePicker({suggestedName:"OLRev sync.olrev",types:[{description:"OLRev sync",accept:{"application/octet-stream":[".olrev"]}}]}).then(function(hd){ SYNCH=hd; return kvSet("synchandle",hd); }).then(syncWrite).then(function(ok){ toast(ok?"Automatic sync is on ✓":"Couldn't write the sync file"); PLUS.sync(); }).catch(function(){}); }); });
   $("#sy-in").addEventListener("change",function(){ var f=this.files[0]; this.value=""; if(f) restoreAll(f); });
   $("#sh-in").addEventListener("change",function(){ var f=this.files[0]; this.value=""; if(!f) return; f.text().then(function(t){ var o=JSON.parse(t); if(o.kind==="deck"||o.kind==="pack"||o.kind==="challenge") return deckImport(o); if(o.app==="olrev") return restoreAll(f); throw new Error("Not a OLRev deck"); }).then(function(){ render(); }).catch(function(e){ toast(String(e.message||e)); }); });
 };
@@ -4197,7 +4197,7 @@ PLUS.results=function(){
 var CHAL=null;
 function chalScoreboard(g){ var sc=(g.scores||[]).slice().sort(function(a,b){ return b.pct-a.pct||a.secs-b.secs; });
   return sc.length?'<ol class="board">'+sc.map(function(x,i){ return '<li><span>'+(i===0?"🥇":i===1?"🥈":i===2?"🥉":"🎗️")+' <b>'+esc(x.name)+'</b></span><span>'+x.pct+'%'+(x.secs?' · '+fmtT(x.secs):'')+'</span></li>'; }).join("")+'</ol>':'<p class="hint">No scores yet: be the first.</p>'; }
-function chalExport(g){ downloadBlob(new Blob([JSON.stringify({app:"olrev",kind:"challenge",v:1,id:g.id,title:g.title,from:g.from,t:g.t,qs:g.qs,scores:g.scores||[]})],{type:"application/json"}),"OLRev challenge - "+g.title.replace(/[\\/:*?"<>|]/g," ")+".json"); toast("📤 Challenge saved: send the file to your group (WhatsApp, email…)"); }
+function chalExport(g){ downloadBlob(new Blob([JSON.stringify({app:"olrev",kind:"challenge",v:1,id:g.id,title:g.title,from:g.from,t:g.t,qs:g.qs,scores:g.scores||[]})],{type:"application/json"}),"OLRev challenge - "+g.title.replace(/[\\/:*?"<>|]/g," ")+".olrev"); toast("📤 Challenge saved: send the file to your group (WhatsApp, email…)"); }
 function chalImport(o){ return kvGet("group:"+o.id).then(function(g){ if(!g){ g={id:o.id,title:o.title,from:o.from,t:o.t||Date.now(),qs:o.qs,scores:[]}; }
   (o.scores||[]).forEach(function(s){ var i=g.scores.findIndex(function(x){ return x.name===s.name; }); if(i<0) g.scores.push(s); else if(s.pct>g.scores[i].pct) g.scores[i]=s; });
   return kvSet("group:"+g.id,g).then(function(){ toast("👥 Challenge “"+g.title+"” added ("+g.scores.length+" scores)"); return g; }); }); }
@@ -6082,6 +6082,68 @@ if(!TOOLS.some(function(t){ return t.name==="open_route"; })) rfPut({name:"open_
 if(!TOOLS.some(function(t){ return t.name==="read_screen"; })) rfPut({name:"read_screen",description:"Read all the text currently shown on the screen. Long pages come in parts: pass offset.",inputSchema:{type:"object",properties:{offset:{type:"number"}}},
   execute:function(i){ var a=document.getElementById("app"), t=(a?a.innerText:"").replace(/\n{3,}/g,"\n\n"), off=+(i.offset||0); return {page:location.hash||"#home",text:t.slice(off,off+8000),next_offset:off+8000<t.length?off+8000:null}; }});
 INSTR+="\n- FULL ACCESS: you can do anything in this app that the student can. For a test from the question bank on a subject or topic (e.g. 'give me 25 questions on photosynthesis, exam mode'), call question_bank_overview if you need topic names, then start_bank_test. Use read_screen to see the screen, and screen_controls + press_control to press any button, chip or tab, pick dropdowns or type into boxes; open_route opens any page. Never say you cannot do something in the app: find the control and do it.";
+
+/* ---------- ✨ Make study material from My notes: pick a page or notebook, choose what to make, Rev builds it (no copy-paste) ---------- */
+var FN_SITE=(typeof MOD!=="undefined"&&MOD.foundation)?"prof":(/aero/i.test(document.title)?"aero":(/islamiyat/i.test(document.title)?"isl":"school"));
+var FN_KINDS={
+  prof:[["bcq","📝 BCQs","Write {n} BCQs (single best answer, JSMU style; include clinical cases where they fit, e.g. diagnosis from morphology, drug choice and adverse effects, organism identification, best public-health action), each with an explanation for every option and a difficulty. Use create_mcqs so they are saved to my BCQ bank."],
+        ["cards","🗂️ Flashcards","Make {n} flashcards (mix of Concept, Case and Compare) and save them with create_flashcards."],
+        ["viva","🎤 Viva questions","Make {n} viva questions with model answers, as Viva-type flashcards saved with create_flashcards."],
+        ["ospe","🔬 OSPE stations","Write {n} OSPE stations (scenario or specimen, 3–5 questions each, with answers and marks) and save them as one note with create_note."],
+        ["seq","✍️ SEQs","Write {n} short essay questions (SEQs) with marking schemes and model answers, saved as one note with create_note."],
+        ["sum","📄 Summary note","Turn them into a clear, complete revision note (headings, bullets, tables, mnemonics) and save it with create_note."],
+        ["teach","🧑‍🏫 Teach me","Teach me this material step by step, checking my understanding as we go."]],
+  school:[["mcq","📝 MCQs","Write {n} exam-style multiple-choice questions, each with an explanation for every option and a difficulty. Use create_mcqs so they are saved to my question bank."],
+        ["cards","🗂️ Flashcards","Make {n} flashcards and save them with create_flashcards."],
+        ["exq","✍️ Exam questions","Write {n} exam-style written questions in the style of my exam board, with mark schemes and model answers, saved as a note with create_note."],
+        ["defs","📖 Key terms","List the key terms and definitions as flashcards saved with create_flashcards."],
+        ["sum","📄 Summary note","Turn them into a clear revision note (headings, bullets, tables) and save it with create_note."],
+        ["teach","🧑‍🏫 Teach me","Teach me this material step by step, checking my understanding as we go."]],
+  aero:[["mcq","📝 MCQs","Write {n} exam-style multiple-choice questions, each with an explanation for every option and a difficulty. Use create_mcqs so they are saved to my question bank."],
+        ["cards","🗂️ Flashcards","Make {n} flashcards and save them with create_flashcards."],
+        ["exq","✍️ Written questions","Write {n} written questions with model answers, saved as a note with create_note."],
+        ["sum","📄 Summary note","Turn them into a clear revision note and save it with create_note."],
+        ["teach","🧑‍🏫 Teach me","Teach me this material step by step, checking my understanding as we go."]]}[FN_SITE];
+function fnPages(){ return kvAll("page:").then(function(ps){ return ps.filter(function(p){ return p&&p.id; }); }); }
+function fnGroups(ps){ var g={}, out=[]; ps.forEach(function(p){ if(p.book){ if(!g[p.book]){ g[p.book]={id:"bk:"+p.book,title:p.bookTitle||"Notebook",book:true,pages:[]}; out.push(g[p.book]); } g[p.book].pages.push(p); } else out.push({id:"pg:"+p.id,title:p.title||"Untitled",book:false,pages:[p]}); });
+  out.forEach(function(x){ x.pages.sort(function(a,b){ return (a.bi||0)-(b.bi||0); }); x.t=Math.max.apply(null,x.pages.map(function(p){ return p.t||0; })); }); return out.sort(function(a,b){ return b.t-a.t; }); }
+function fnText(pages){ var ink=0, parts=pages.map(function(p){ var live=(typeof MYP!=="undefined"&&MYP&&MYP.p&&MYP.p.id===p.id&&$("#mp-body"))?$("#mp-body").innerText:plainText(p.html||""); if(!live.trim()&&p.ink&&p.ink.strokes&&p.ink.strokes.length) ink++; return "## "+(p.title||"Untitled")+"\n"+live.trim(); });
+  return {text:parts.join("\n\n").slice(0,60000),inkOnly:ink}; }
+function fnMake(groups){ var all=[]; groups.forEach(function(g){ all=all.concat(g.pages); }); var T=fnText(all), name=groups.map(function(g){ return g.title; }).join(" + ");
+  if(T.text.replace(/^##.*$/gm,"").trim().length<20){ toast(T.inkOnly?"These pages are handwriting only: open a page and tap 🔤 Read handwriting first, then try again":"Those notes are empty"); return; }
+  var d=document.createElement("div"); d.className="fn-dlg"; d.innerHTML='<div class="glass fn-box" role="dialog" aria-label="Make from my notes"><h3>✨ Make from “'+esc(name)+'”</h3><p class="hint">'+all.length+' page'+(all.length>1?"s":"")+(T.inkOnly?' · '+T.inkOnly+' handwriting-only page(s) skipped (use 🔤 Read handwriting to include them)':'')+'. Rev reads them directly, no copy-paste.</p>'+
+    '<div class="row fn-kinds">'+FN_KINDS.map(function(k,i){ return '<button type="button" class="chip" data-fk="'+k[0]+'" aria-pressed="'+(i===0)+'">'+k[1]+'</button>'; }).join("")+'</div>'+
+    '<div class="row"><b>How many</b>'+[10,20,30,50].map(function(n){ return '<button type="button" class="chip" data-fn="'+n+'" aria-pressed="'+(n===20)+'">'+n+'</button>'; }).join("")+'</div>'+
+    '<div class="row"><b>Level</b>'+["Mixed","Easy","Medium","Hard"].map(function(x){ return '<button type="button" class="chip" data-fd="'+x+'" aria-pressed="'+(x==="Mixed")+'">'+x+'</button>'; }).join("")+'</div>'+
+    '<input class="input" id="fn-extra" placeholder="Anything else? e.g. focus on drugs, include pictures, Urdu explanations"><div class="row"><span class="spacer"></span><button type="button" class="btn ghost" data-fx="cancel">Cancel</button><button type="button" class="btn" data-fx="go">✨ Make it</button></div></div>';
+  document.body.appendChild(d); var sel={k:{},n:20,d:"Mixed"}; sel.k[FN_KINDS[0][0]]=1;
+  d.addEventListener("click",function(e){ var b=e.target.closest("button"); if(e.target===d){ d.remove(); return; } if(!b) return;
+    if(b.dataset.fk){ if(sel.k[b.dataset.fk]) delete sel.k[b.dataset.fk]; else sel.k[b.dataset.fk]=1; b.setAttribute("aria-pressed",!!sel.k[b.dataset.fk]); }
+    if(b.dataset.fn){ sel.n=+b.dataset.fn; d.querySelectorAll("[data-fn]").forEach(function(x){ x.setAttribute("aria-pressed",x===b); }); }
+    if(b.dataset.fd){ sel.d=b.dataset.fd; d.querySelectorAll("[data-fd]").forEach(function(x){ x.setAttribute("aria-pressed",x===b); }); }
+    if(b.dataset.fx==="cancel") d.remove();
+    if(b.dataset.fx==="go"){ var ks=FN_KINDS.filter(function(k){ return sel.k[k[0]]; }); if(!ks.length){ toast("Pick at least one thing to make"); return; } var extra=$("#fn-extra").value.trim(); d.remove();
+      var msg="From MY OWN NOTES below (“"+name+"”), base everything only on what is in them (you may add standard facts that complete or correct them, and point out anything in my notes that looks wrong). Level: "+sel.d+".\n"+ks.map(function(k,i){ return (i+1)+". "+k[2].replace("{n}",sel.n); }).join("\n")+(extra?"\nAlso: "+extra:"")+"\n\n=== FILE: My notes – "+name+" ===\n"+T.text+"\n=== END FILE ===";
+      aiSend(msg); } }); }
+function fnPicker(){ fnPages().then(function(ps){ var G=fnGroups(ps); if(!G.length){ toast("You have no notes yet"); return; }
+  var d=document.createElement("div"); d.className="fn-dlg"; d.innerHTML='<div class="glass fn-box"><h3>✨ Make from my notes</h3><p class="hint">Tick the notebooks or pages to use.</p><div class="fn-list">'+G.map(function(g,i){ return '<label class="fn-it"><input type="checkbox" data-gi="'+i+'"> '+(g.book?"📚 ":"📄 ")+esc(g.title)+' <small class="hint">'+(g.book?g.pages.length+" pages":"")+'</small></label>'; }).join("")+'</div><div class="row"><span class="spacer"></span><button type="button" class="btn ghost" data-fx="cancel">Cancel</button><button type="button" class="btn" data-fx="next">Next →</button></div></div>';
+  document.body.appendChild(d); d.addEventListener("click",function(e){ if(e.target===d){ d.remove(); return; } var b=e.target.closest("[data-fx]"); if(!b) return; if(b.dataset.fx==="cancel"){ d.remove(); return; }
+    var pick=[].slice.call(d.querySelectorAll("[data-gi]:checked")).map(function(x){ return G[+x.dataset.gi]; }); if(!pick.length){ toast("Tick at least one"); return; } d.remove(); fnMake(pick); }); }); }
+(function(){ var st=document.createElement("style"); st.textContent=".fn-dlg{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.35);display:grid;place-items:center;padding:16px}.fn-box{max-width:560px;width:100%;padding:20px;display:grid;gap:10px;max-height:90vh;overflow:auto}.fn-box h3{margin:0}.fn-list{display:grid;gap:6px;max-height:50vh;overflow:auto}.fn-it{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;cursor:pointer}.fn-it:hover{background:rgba(127,127,127,.12)}"; document.head.appendChild(st);
+  var vm=viewMyNotes; viewMyNotes=function(){ vm.apply(this,arguments); var hero=app.querySelector(".hero .row"); if(hero&&!$("#fn-pick")){ hero.insertAdjacentHTML("beforeend",'<button type="button" class="btn" id="fn-pick" data-tip="Pick a notebook or pages and Rev makes BCQs, flashcards and more from them">✨ Make from my notes</button>'); $("#fn-pick").addEventListener("click",fnPicker); } };
+  var vp=viewMyPage; viewMyPage=function(id){ var r=vp.apply(this,arguments); var tries=0, t=setInterval(function(){ var bar=app.querySelector(".nb-bar"); if(++tries>60){ clearInterval(t); return; } if(!bar) return; clearInterval(t); if(bar.querySelector("[data-fnm]")) return;
+      bar.insertAdjacentHTML("beforeend",'<button type="button" class="btn sm" data-fnm="1" data-tip="Rev makes BCQs, flashcards and more from this">✨ Make from this</button>');
+      bar.querySelector("[data-fnm]").addEventListener("click",function(){ if(MYP&&MYP.p&&MYP.p.id===id&&$("#mp-body")) MYP.p.html=$("#mp-body").innerHTML; kvGet("page:"+id).then(function(p){ if(!p) return; if(MYP&&MYP.p&&MYP.p.id===id) p.html=MYP.p.html; if(!p.book){ fnMake([{title:p.title||"Untitled",pages:[p]}]); return; }
+        fnPages().then(function(ps){ var pg=ps.filter(function(x){ return x.book===p.book; }).map(function(x){ return x.id===p.id?p:x; }).sort(function(a,b){ return (a.bi||0)-(b.bi||0); });
+          var d=document.createElement("div"); d.className="fn-dlg"; d.innerHTML='<div class="glass fn-box"><h3>✨ Make from…</h3><div class="row"><button type="button" class="btn" data-w="book">📚 The whole notebook ('+pg.length+' pages)</button><button type="button" class="btn ghost" data-w="page">📄 Just this page</button></div></div>'; document.body.appendChild(d);
+          d.addEventListener("click",function(e){ if(e.target===d){ d.remove(); return; } var b=e.target.closest("[data-w]"); if(!b) return; d.remove(); if(b.dataset.w==="book") fnMake([{title:p.bookTitle||"Notebook",pages:pg}]); else fnMake([{title:p.title||"Untitled",pages:[p]}]); }); }); }); }); },80); return r; }; })();
+TOOLS.push({name:"read_my_notes",description:"Read the student's OWN notes from My notes. Without name: list her notebooks and single pages. With name (notebook or page title, or part of it): the full typed text of every page in it, so you can make BCQs, MCQs, flashcards, viva, OSPE, exam questions or a summary from it. Handwriting-only pages have no text until she taps 🔤 Read handwriting.",
+  inputSchema:{type:"object",properties:{name:{type:"string"},offset:{type:"number"}}},
+  execute:function(i){ return fnPages().then(function(ps){ var G=fnGroups(ps); if(!i.name) return {notebooks:G.filter(function(g){ return g.book; }).map(function(g){ return g.title+" ("+g.pages.length+" pages)"; }),pages:G.filter(function(g){ return !g.book; }).map(function(g){ return g.title; })};
+    var q=String(i.name).toLowerCase(), g=G.filter(function(x){ return x.title.toLowerCase()===q; })[0]||G.filter(function(x){ return x.title.toLowerCase().indexOf(q)>=0; })[0];
+    if(!g) return {error:"No notebook or page with that name. Call read_my_notes without a name to list them."};
+    var T=fnText(g.pages), off=+(i.offset||0); return {title:g.title,notebook:g.book,pages:g.pages.length,handwriting_only_pages:T.inkOnly,text:T.text.slice(off,off+12000),next_offset:off+12000<T.text.length?off+12000:null}; }); }});
+INSTR+="\n- HER OWN NOTES: when she asks you to make BCQs/MCQs, flashcards, viva, OSPE, exam questions or a summary from her notes or a notebook (by name), call read_my_notes (no name lists them), then build it with the usual tools. She can also tap ✨ Make from my notes in My notes.";
 
 /* ---------- start ---------- */
 applyTheme();
