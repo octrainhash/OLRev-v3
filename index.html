@@ -878,13 +878,14 @@ window.__wzBusy=false;
 window.OLAPI={due:function(){ return dueList().length; },streak:function(){ return streak(); },todayN:function(){ return DAYS[today()]||0; },goal:function(){ return +S.goal||40; },daysLeft:function(){ return daysLeft(); },name:function(){ return S.name||""; },hasTrack:function(){ return !!S.track; },
   act:function(a){ act(a,{dataset:{}}); },go:function(r){ go(r); },md:function(t){ return md(t); },
   routes:function(){ var out=[]; document.querySelectorAll("#side [data-go]").forEach(function(e){ var g=e.dataset.go, l=(e.innerText||"").replace(/\s+/g," ").trim(); if(g&&l&&!out.some(function(o){ return o.route===g; })) out.push({route:g,label:l.slice(0,50)}); }); return out.slice(0,60); },
+  profile:function(){ var p=[S.setupSys||(SYS&&SYS.name)||"",S.setupGrade||"",LVL||""].filter(function(x,i,ar){ return x&&ar.indexOf(x)===i; }).join(", "); return "STUDENT: "+(p||"O Level")+(S.examFor?"; preparing for: "+S.examFor:"")+"."; },
   pageText:function(){ return ((typeof currentCardText==="function"&&currentCardText())||((document.getElementById("app")||{}).innerText||"")).slice(0,1800); },
   wizAsk:function(text,who,hist,cb,opts){
     if(AI.busy){ cb.err("Rev is still answering something. Give me a moment and ask again."); return; }
     if(AI.mode!=="claude" && AI.mode!=="key"){ cb.err("I need an AI key to think. Add a free Gemini key in Settings, or use the OLRev app, and I'll be ready.",true); return; }
     var saved=AI.msgs, oi=instr;
     AI.msgs=hist.filter(function(m){ return m.r!=="t"; }).slice(-14).map(function(m){ return {role:m.r==="u"?"user":"assistant",text:m.t}; }).concat([{role:"user",text:text}]);
-    instr=function(){ return oi().replace(/\bRev\b/g,who)+"\n\nYOU ARE "+who.toUpperCase()+", a small, warm pixel-art wizard who lives in the corner of the student's OLRev app (Rev is a different helper; you are "+who+"). Speak as "+who+": friendly, encouraging, a little magical but never cheesy. Keep replies short (under 120 words) unless the student asks for more or wants a plan. You can still use the app tools to act for the student."; };
+    instr=function(){ return oi().replace(/\bRev\b/g,who)+"\n\nYOU ARE "+who.toUpperCase()+", a small, warm pixel-art wizard who lives in the corner of the student's OLRev app (Rev is a different helper; you are "+who+"). Speak as "+who+": friendly, encouraging, a little magical but never cheesy. Keep replies short (under 120 words) unless the student asks for more or wants a plan. You can still use the app tools to act for the student. Always pitch explanations, questions and marking to the student's system, grade and exam: "+window.OLAPI.profile(); };
     AI.busy=true; window.__wzBusy=true; window.__wzTool=cb.tool; liveBubble=cb.bubble; CUR_IMGS=(opts&&opts.imgs&&AI.mode==="key")?opts.imgs.slice():[];
     var ctx="[App context: "+JSON.stringify(describeView()).slice(0,2500)+"]\n\n"+text;
     var pr=AI.mode==="claude"?aiViaClaude(ctx):aiViaOpenRouter(ctx);
@@ -6732,6 +6733,7 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
   el.querySelector(".tmr").addEventListener("click",function(){ openMenu(); });
   /* ---------- the wizard's own chat space ---------- */
   function wname(){ return ST.name||"Merlin"; }
+  function prof(){ var a=A(); try{ return a&&a.profile?a.profile():""; }catch(e){ return ""; } }
   ST.chat=ST.chat||[];
   function closeMenu(){ menu.classList.remove("show"); }
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
@@ -6790,7 +6792,7 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
       sayBox.addEventListener("click",function(e){ var b=e.target.closest("[data-t]"); if(!b||!TR) return; var k=b.dataset.t;
         if(picBusy||QZ2) return; if(k==="next") trGo(TR.i+1); else if(k==="back") trGo(TR.i-1); else if(k==="stop") trEnd(); else if(k==="look"){ var se=TR.stops[TR.i].el, im=se.tagName==="IMG"?se:se.querySelector("img"); if(im) lookAndQuiz({src:im.currentSrc||im.src,title:im.alt||"the picture on this page"}); } else if(k==="pic"){ var sp=TR.plan[TR.i]; var term=sp.img||(TR.stops[TR.i].t.split("\n")[0]||"").replace(/[^\w\s'-]/g," ").trim().slice(0,60); fetchPicture(term,"Let me grab a picture of that."); } else if(k==="snd"){ ST.voice=!ST.voice; save(); if(!ST.voice) try{ speechSynthesis.cancel(); }catch(x){} trShow(); }
         else if(k==="show"){ var st=TR.plan[TR.i]; var r=st&&st.go; var lbl=st&&st.goLabel; trEnd(true); if(r&&A()){ A().go(r); setTimeout(function(){ say("✨ Here it is"+(lbl?": "+esc(lbl):"")+". Tap me and choose Explain this page to walk through it.",null,null,7000); },700); } } });
-      addEventListener("keydown",function(e){ if(!TR) return; if(e.key==="ArrowRight") trGo(TR.i+1); else if(e.key==="ArrowLeft") trGo(TR.i-1); else if(e.key==="Escape") trEnd(); });
+      addEventListener("keydown",function(e){ if(!TR||QZ2||/^(INPUT|TEXTAREA)$/.test((e.target||{}).tagName||"")) return; if(e.key==="ArrowRight") trGo(TR.i+1); else if(e.key==="ArrowLeft") trGo(TR.i-1); else if(e.key==="Escape") trEnd(); });
       addEventListener("resize",function(){ if(TR) trPlace(true); });
     }
   }
@@ -6819,7 +6821,7 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
     trIntroFly();
     var a=A(), routes=a&&a.routes?a.routes():[];
     var SHAPE='{"intro":"one sentence","stops":[{"i":0,"say":"...","go":"route or empty","goLabel":"short label or empty","img":"Wikipedia search term for a helpful picture, or empty"}],"outro":"one encouraging sentence"}';
-    var prompt="You are walking a student through the page they are looking at, like a friendly tour guide moving from section to section. For EACH numbered section below, write 2 to 4 short sentences in plain words that explain the concept or idea with exam focus. If a section has a question, explain how to answer it and give the answer. If a section has a diagram or table, say what to notice in it. If seeing an example, diagram or practice somewhere else in the app would really help, add a route from this list only: "+JSON.stringify(routes)+". If a real photo or diagram would make a section much easier to understand (an atom, a cell, a map, a machine, a historical person or place), add img: a short, specific Wikipedia search term, for at most 3 sections. Reply with ONLY JSON, no other text, in this shape: "+SHAPE+".\n\nSECTIONS:\n"+stops.map(function(s,i){ return "["+i+"] "+s.t; }).join("\n\n");
+    var prompt=prof()+" Pitch every explanation to exactly this level and exam. You are walking a student through the page they are looking at, like a friendly tour guide moving from section to section. For EACH numbered section below, write 2 to 4 short sentences in plain words that explain the concept or idea with exam focus. If a section has a question, explain how to answer it and give the answer. If a section has a diagram or table, say what to notice in it. If seeing an example, diagram or practice somewhere else in the app would really help, add a route from this list only: "+JSON.stringify(routes)+". If a real photo or diagram would make a section much easier to understand (an atom, a cell, a map, a machine, a historical person or place), add img: a short, specific Wikipedia search term, for at most 3 sections. Reply with ONLY JSON, no other text, in this shape: "+SHAPE+".\n\nSECTIONS:\n"+stops.map(function(s,i){ return "["+i+"] "+s.t; }).join("\n\n");
     if(!a||!a.wizAsk){ trLocal(); return; }
     a.wizAsk(prompt,wname(),[],{bubble:document.createElement("div"),tool:function(){},
       ok:function(ans){ if(!TR) return; var j=null; try{ var m=String(ans||"").match(/\{[\s\S]*\}/); j=JSON.parse(m?m[0]:ans); }catch(x){}
@@ -6952,11 +6954,12 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
     sayBox.className="show"; sayBox.innerHTML='<div class="hd">🧙 <b>'+esc(wname())+'</b> is studying the picture 🔍</div><div class="bd2"><span class="dots"><i></i><i></i><i></i></span></div>'; trPlace();
     var topic=(TR.stops[me].t.split("\n")[0]||"").slice(0,120);
     toData(img.src).then(function(data){
-      var QS='{"teach":"2-3 sentences on what to notice","q":"one question about the picture","options":["A","B","C"],"answer":0,"why":"one sentence","secs":30}';
-      var prompt="I fetched this picture to help a student understand '"+topic+"'. The picture is: '"+(img.title||"a picture")+"'"+(data?" (attached)":"")+". Look at it closely. Teach what to notice in it in 2-3 short sentences, then ask ONE question the student can answer by looking at the picture and thinking (multiple choice, 3 options, exactly one correct). Pick secs between 20 and 45 for how long a student needs. Reply with ONLY JSON in this shape: "+QS;
+      ST.qn=(ST.qn||0)+1; save(); var wantW=ST.qn%2===0;
+      var QS=wantW?'{"teach":"2-3 sentences on what to notice","type":"written","q":"one short-answer question about the picture","model":"the model answer an examiner expects","keywords":["3 to 5 key words or phrases that earn marks"],"marks":3,"why":"one sentence","secs":75}':'{"teach":"2-3 sentences on what to notice","type":"mcq","q":"one question about the picture","options":["A","B","C"],"answer":0,"why":"one sentence","secs":30}';
+      var prompt="I fetched this picture to help a student understand '"+topic+"'. The picture is: '"+(img.title||"a picture")+"'"+(data?" (attached)":"")+". Look at it closely. Teach what to notice in it in 2-3 short sentences, then ask ONE question the student can answer by looking at the picture and thinking, "+(wantW?"as a short written-answer question worth 2 to 4 marks, in the style of the student's exam (command words like state, describe, explain). Pick secs between 45 and 120.":"as multiple choice with 3 options and exactly one correct. Pick secs between 20 and 45.")+" "+prof()+" Match the difficulty to that level. Reply with ONLY JSON in this shape: "+QS;
       a.wizAsk(prompt,wname(),[],{bubble:document.createElement("div"),tool:function(){},
         ok:function(ans){ picBusy=false; if(!TR||TR.i!==me) return; var j=null; try{ var m=String(ans||"").match(/\{[\s\S]*\}/); j=JSON.parse(m?m[0]:ans); }catch(x){}
-          if(!j||!j.q||!j.options||j.options.length<2){ trShow(true); return; }
+          if(!j||!j.q||(j.type!=="written"&&(!j.options||j.options.length<2))){ trShow(true); return; }
           sayBox.className="show"; sayBox.innerHTML='<div class="hd">🧙 <b>'+esc(wname())+'</b> · about the picture</div><div class="bd2">'+mdx(j.teach||"")+'</div><div class="ctl"><button type="button" class="nx" data-q="ready" data-tip="Start the timed challenge">I&#39;m ready, test me ✨</button><button type="button" data-q="skip" data-tip="Skip the challenge">Skip</button></div>'; trPlace(); speak(j.teach||"");
           sayBox.onclick=function(e){ var b=e.target.closest("[data-q]"); if(!b) return; sayBox.onclick=null; if(b.dataset.q==="ready") castChallenge(j); else trShow(true); };
         },
@@ -6964,6 +6967,7 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
     });
   }
   function castChallenge(j){
+    if(j.type==="written") return castWritten(j);
     vfxEls(); var secs=Math.max(15,Math.min(60,+j.secs||30)), left=secs, ans=Math.max(0,Math.min(j.options.length-1,+j.answer||0));
     QZ2={j:j}; fly.classList.remove("talk"); fly.classList.add("pull");
     sayBox.className="show cast"; sayBox.innerHTML='<div class="hd">🧙 <b>'+esc(wname())+'</b> casts a timer spell…</div><div class="bd2"><p><b>Solve this!</b> '+esc(j.q)+'</p></div><div class="opts">'+j.options.map(function(o,i){ return '<button type="button" data-o="'+i+'">'+"ABC"[i]+") "+esc(o)+'</button>'; }).join("")+'</div>'; trPlace();
@@ -6981,6 +6985,40 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
       var ctl=document.createElement("div"); ctl.className="ctl"; ctl.innerHTML='<button type="button" class="nx" data-q="cont" data-tip="Back to the tour">Continue ▶</button>'; sayBox.appendChild(ctl); trPlace(); speak((pick<0?"Time's up! ":ok?"Correct! ":"Not quite. ")+(j.why||""));
       ctl.querySelector("button").onclick=function(){ trShow(true); }; }
     sayBox.querySelectorAll(".opts button").forEach(function(b){ b.onclick=function(){ finish(+b.dataset.o); }; });
+  }
+
+  function castWritten(j){
+    vfxEls(); var secs=Math.max(30,Math.min(180,+j.secs||75)), left=secs, marks=Math.max(1,Math.min(6,+j.marks||3));
+    QZ2={j:j}; fly.classList.remove("talk"); fly.classList.add("pull");
+    sayBox.className="show cast"; sayBox.innerHTML='<div class="hd">🧙 <b>'+esc(wname())+'</b> casts a timer spell… · ['+marks+' mark'+(marks>1?"s":"")+']</div><div class="bd2"><p><b>Write your answer!</b> '+esc(j.q)+'</p></div><div class="opts"><textarea rows="4" placeholder="Type your answer here…" aria-label="Your answer" style="border:2px solid #2a2238;border-radius:10px;padding:8px 10px;font:inherit;resize:vertical;width:100%;box-sizing:border-box"></textarea><button type="button" data-o="sub" class="nx" style="background:#2a2238;color:#ffe27a;text-align:center">Submit answer ✨</button></div>'; trPlace();
+    var ta=sayBox.querySelector("textarea"); setTimeout(function(){ ta.focus(); },300);
+    ta.addEventListener("keydown",function(e){ if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)) finishW(false); e.stopPropagation(); });
+    rune.className="on"; requestAnimationFrame(placeVfx); var hp=headPos(); burstAt(hp.x+20,hp.y+30,18);
+    setTimeout(function(){ if(!QZ2) return; fly.classList.remove("pull"); fly.classList.add("talk"); clock.className="on"; tickW(); },600);
+    speak("Write your answer! "+j.q);
+    function tickW(){ if(!QZ2) return; clock.querySelector("span").textContent=left>99?Math.ceil(left/60)+"m":left; clock.style.setProperty("--p",(100*left/secs)+"%"); clock.classList.toggle("hurry",left<=10); if(left<=0){ finishW(true); return; } left--; QZ2.t=setTimeout(tickW,1000); }
+    function show(score,fb){ var ok=score>=Math.ceil(marks*0.67), c=clock.getBoundingClientRect();
+      if(ok){ burstAt(c.left+27,c.top+27,26); react("cheer",900); try{ dispatchEvent(new CustomEvent("ol:answer",{detail:{ok:true}})); }catch(x){} } else react("shrug",900);
+      clock.className="on pop"; setTimeout(function(){ clock.className=""; },500);
+      var d=document.createElement("div"); d.className="bd2"; d.style.marginTop="8px";
+      d.innerHTML='<p><b>'+(score==null?"Answer saved":"✨ "+score+" / "+marks+" marks")+'</b>'+(fb?" · "+esc(fb):"")+'</p><p><b>Model answer:</b> '+esc(j.model||"")+'</p>'+(j.why?'<p>'+esc(j.why)+'</p>':'');
+      var old=sayBox.querySelector(".checking"); if(old) old.remove(); sayBox.appendChild(d);
+      var ctl=document.createElement("div"); ctl.className="ctl"; ctl.innerHTML='<button type="button" class="nx" data-q="cont" data-tip="Back to the tour">Continue ▶</button>'; sayBox.appendChild(ctl); trPlace();
+      speak((score==null?"":score+" out of "+marks+". ")+(fb||""));
+      ctl.querySelector("button").onclick=function(){ trShow(true); }; }
+    function localMark(txt){ var kw=(j.keywords||[]).filter(Boolean), t=txt.toLowerCase(), hit=kw.filter(function(k){ return String(k).toLowerCase().split(/\s+/).filter(function(w){ return w.length>3; }).some(function(w){ return t.indexOf(w.slice(0,Math.max(4,w.length-2)))>=0; }); });
+      var sc=kw.length?Math.round(marks*hit.length/kw.length):0; return {s:Math.min(marks,sc),fb:hit.length?"You mentioned: "+hit.join(", ")+".":"Try to use the key words: "+kw.join(", ")+"."}; }
+    function finishW(timeUp){ if(!QZ2) return; clearTimeout(QZ2.t); QZ2=null; rune.className=""; sayBox.classList.remove("cast");
+      var txt=ta.value.trim(); ta.disabled=true; var sb=sayBox.querySelector('[data-o="sub"]'); if(sb) sb.remove();
+      if(!txt){ show(0,timeUp?"Time's up and nothing was written.":"Nothing was written."); return; }
+      var chk=document.createElement("div"); chk.className="bd2 checking"; chk.style.marginTop="8px"; chk.innerHTML='<p>'+(timeUp?"⌛ <b>Time's up!</b> ":"")+'🧐 Marking your answer like an examiner… <span class="dots"><i></i><i></i><i></i></span></p>'; sayBox.appendChild(chk); trPlace();
+      var a=A(); if(!a||!a.wizAsk){ var lm=localMark(txt); show(lm.s,lm.fb); return; }
+      var gp=prof()+" Mark this answer strictly but fairly, exactly as an examiner for that board and level would, out of "+marks+" marks. Question: “"+j.q+"”. Model answer: “"+(j.model||"")+"”. Mark-earning points: "+(j.keywords||[]).join("; ")+". Student's answer: “"+txt.slice(0,1500)+"”. Give credit for correct ideas in the student's own words. Reply with ONLY JSON: "+'{"score":0,"feedback":"one or two sentences: what earned marks and what was missing"}';
+      a.wizAsk(gp,wname(),[],{bubble:document.createElement("div"),tool:function(){},
+        ok:function(ans){ var r=null; try{ var m=String(ans||"").match(/\{[\s\S]*\}/); r=JSON.parse(m?m[0]:ans); }catch(x){} if(r&&r.score!=null) show(Math.max(0,Math.min(marks,+r.score||0)),r.feedback||""); else { var lm=localMark(txt); show(lm.s,lm.fb); } },
+        err:function(){ var lm=localMark(txt); show(lm.s,lm.fb+" (marked by key words)"); } });
+    }
+    sayBox.querySelector('[data-o="sub"]').onclick=function(){ finishW(false); };
   }
   function endVfx(){ if(QZ2){ clearTimeout(QZ2.t); QZ2=null; } if(rune) rune.className=""; if(clock) clock.className=""; if(sayBox) sayBox.onclick=null; }
   function trEnd(quick){
