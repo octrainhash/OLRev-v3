@@ -579,11 +579,59 @@ var C11_MODS = SYSTEMS.c11.mods;
 var ORDER = [ SYS.subj ];
 if(TRACK_RAW&&TRACK_RAW!=="full"&&TRACK_RAW!=="mid"){ SUBJ.full=Object.assign({},SUBJ.full,{name:SYS.name,short:SYS.short,icon:SYS.icon,tip:SYS.tip}); }
 function curTrack(){ return TRACK_RAW||"mid"; }
-function gradeLabel(){ return ((typeof S!=="undefined"&&S&&S.goal)?"Preparing for "+S.goal+". ":"")+(PK?SYS.name+": "+SYS.tip:IG?SYS.name+": "+SYS.tip:GRADE11?"Class 11 (CIE): Physics, Chemistry, Biology, Math D, Additional Math, Economics, Accounting, Business Studies, Urdu 3248, Computer Science and English Language 1123, full syllabus":MIDDLE?SYS.name+": "+SYS.tip:SUBJ[ORDER[0]].name+" (Class 10)"); }
+function gradeLabel(){ return ((typeof S!=="undefined"&&S&&S.examFor)?"Preparing for "+S.examFor+". ":"")+(PK?SYS.name+": "+SYS.tip:IG?SYS.name+": "+SYS.tip:GRADE11?"Class 11 (CIE): Physics, Chemistry, Biology, Math D, Additional Math, Economics, Accounting, Business Studies, Urdu 3248, Computer Science and English Language 1123, full syllabus":MIDDLE?SYS.name+": "+SYS.tip:SUBJ[ORDER[0]].name+" (Class 10)"); }
 function sysPicker(act){ return BOARDS.map(function(b){ var L=TRACKS.filter(function(k){ return SYSTEMS[k].board===b[0]; }); return '<h3 class="sys-board" style="margin:14px 0 6px">'+b[1]+'</h3><div class="grid">'+L.map(function(t){ return '<button type="button" class="mod glass" data-act="'+act+'" data-t="'+t+'" aria-pressed="'+(TRACK_RAW===t)+'" style="text-align:left;cursor:pointer"><div class="mod-h"><span class="em">'+SYSTEMS[t].icon+'</span><div><h3>'+SYSTEMS[t].name+'</h3><small>'+esc(SYSTEMS[t].tip)+'</small></div></div></button>'; }).join("")+'</div>'; }).join(""); }
+
+/* ---------- first-run setup: system → grade → exam ---------- */
+var WIZ_EX={"Class test":["📝","Class test","Short tests on recent topics"],"Midterm":["📘","Midterm","Topics taught up to the midterm"],"Finals":["🏁","Final term","The whole school year"],"Pre-mock":["🧪","Pre-mock","Full syllabus, first full run"],"Mock":["🎯","Mock","Full syllabus under exam conditions"],"CIE":["🎓","CIE exam","The real Cambridge exam, full syllabus"],"Board":["🏛️","Board exam","The real board exam, full syllabus"]};
+var WIZ_SYS=[
+ {k:"ol",icon:"🎓",name:"Cambridge O Level",sub:"CIE · Classes 9 to 11",grades:[
+   {k:"o1",name:"O1 (Grade 9)",sub:"First O Level year",ex:[["Midterm","full"],["Finals","full"]]},
+   {k:"o2",name:"O2 (Grade 10)",sub:"Most CIE papers are sat this year",ex:[["Midterm","mid"],["Finals","full"],["Pre-mock","full"],["Mock","full"],["CIE","full"]]},
+   {k:"o3",name:"O3 (Grade 11)",sub:"Remaining CIE papers",ex:[["Midterm","c11"],["Finals","c11"],["Mock","c11"],["CIE","c11"]]}]},
+ {k:"ig",icon:"🌍",name:"Cambridge IGCSE",sub:"CIE · Grades 9 to 11",grades:[
+   {k:"i9",name:"Grade 9",sub:"First IGCSE year",ex:[["Midterm","ig"],["Finals","ig"]]},
+   {k:"i10",name:"Grade 10",sub:"IGCSE exam year for most",ex:[["Midterm","ig"],["Finals","ig"],["Mock","ig"],["CIE","ig"]]},
+   {k:"i11",name:"Grade 11",sub:"Remaining IGCSE papers",ex:[["Midterm","ig"],["Finals","ig"],["Mock","ig"],["CIE","ig"]]}]},
+ {k:"pk",icon:"🇵🇰",name:"Federal Board (FBISE)",sub:"Matric SSC · Classes 9 and 10",grades:[
+   {k:"f9",name:"Class 9 (SSC-I)",sub:"Matric part 1",ex:[["Midterm","fb9"],["Finals","fb9"],["Board","fb9"]]},
+   {k:"f10",name:"Class 10 (SSC-II)",sub:"Matric part 2",ex:[["Midterm","fb10"],["Finals","fb10"],["Board","fb10"]]}]},
+ {k:"ms",icon:"🏫",name:"Middle school",sub:"Grades 6 to 8",grades:[
+   {k:"g6",name:"Grade 6",sub:"",ex:[["Class test","g6"],["Midterm","g6"],["Finals","g6"]]},
+   {k:"g7",name:"Grade 7",sub:"",ex:[["Class test","g7"],["Midterm","g7"],["Finals","g7"]]},
+   {k:"g8",name:"Grade 8",sub:"",ex:[["Class test","g8"],["Midterm","g8"],["Finals","g8"]]}]}
+];
+var WZ={s:null,g:null};
+function wizFind(k,L){ for(var i=0;i<L.length;i++) if(L[i].k===k) return L[i]; return null; }
+function wizBtn(act,v,icon,name,sub,on){ return '<button type="button" class="mod glass" data-act="'+act+'" data-v="'+esc(v)+'" aria-pressed="'+(!!on)+'" style="text-align:left;cursor:pointer"><div class="mod-h"><span class="em">'+icon+'</span><div><h3>'+esc(name)+'</h3>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div></div></button>'; }
+function viewWizard(){
+  var sy=WZ.s&&wizFind(WZ.s,WIZ_SYS), gr=sy&&WZ.g&&wizFind(WZ.g,sy.grades), step=!sy?1:!gr?2:3;
+  var dots='<div class="row" style="gap:6px;justify-content:center;margin:8px 0 2px" aria-hidden="true">'+[1,2,3].map(function(n){ return '<span style="width:'+(n===step?26:10)+'px;height:8px;border-radius:4px;background:'+(n<=step?'var(--accent)':'rgba(127,127,127,.3)')+'"></span>'; }).join("")+'</div>';
+  var crumb=[sy&&sy.name,gr&&gr.name].filter(Boolean).join(" · ");
+  var head=['Which system are you in?','Which grade are you in?','What are you studying for?'][step-1];
+  var h='<section class="hero glass wiz" style="text-align:center;justify-items:center"><span class="wave">🎓</span><h1>'+(step===1?'Welcome to OLRev':head)+'</h1><p>'+(step===1?'Three quick taps and the app shows only your subjects. You can change this any time in Settings.':'Step '+step+' of 3'+(crumb?' · '+esc(crumb):''))+'</p>'+dots+'</section>';
+  if(step===1) h+='<div class="sec-h"><h2>'+head+'</h2></div><div class="grid wiz">'+WIZ_SYS.map(function(s){ return wizBtn("wz-sys",s.k,s.icon,s.name,s.sub); }).join("")+'</div>';
+  else if(step===2) h+='<div class="grid wiz">'+sy.grades.map(function(g){ return wizBtn("wz-grade",g.k,sy.icon,g.name,g.sub); }).join("")+'</div>';
+  else h+='<div class="grid wiz">'+gr.ex.map(function(e,i){ var x=WIZ_EX[e[0]]; return wizBtn("wz-exam",String(i),x[0],x[1],x[2]); }).join("")+'</div>';
+  if(step>1) h+='<div class="row" style="justify-content:center;margin-top:14px"><button type="button" class="btn" data-act="wz-back">← Back</button></div>';
+  app.innerHTML=h;
+}
+function wizAct(a,v){
+  if(a==="wz-sys"){ WZ.s=v; WZ.g=null; }
+  else if(a==="wz-grade"){ WZ.g=v; }
+  else if(a==="wz-back"){ if(WZ.g) WZ.g=null; else WZ.s=null; }
+  else if(a==="wz-exam"){
+    var sy=wizFind(WZ.s,WIZ_SYS), gr=sy&&wizFind(WZ.g,sy.grades), e=gr&&gr.ex[+v]; if(!e) return;
+    S.track=SYSTEMS[e[1]]?e[1]:"mid"; S.examFor=e[0]==="CIE"||e[0]==="Board"?"Board or Cambridge exam":e[0]; S.setupSys=sy.name; S.setupGrade=gr.name; saveAll();
+    toast("Set up for "+gr.name+" · "+WIZ_EX[e[0]][1]);
+    if(S.track!==curTrack()){ setTimeout(function(){ location.hash=""; location.reload(); },300); } else { renderSide(); render(); }
+    return;
+  }
+  render(); try{ scrollTo(0,0); }catch(x){}
+}
 var GOALS=["Class test","Midterm","Finals","Pre-mock","Mock","Board or Cambridge exam"];
-function goalPicker(){ var cur=(typeof S!=="undefined"&&S&&S.goal)||""; return '<div class="row" style="flex-wrap:wrap;gap:6px">'+GOALS.map(function(g){ return '<button type="button" class="chip" data-act="set-goal" data-g="'+g+'" aria-pressed="'+(cur===g)+'">'+({"Class test":"📝","Midterm":"📘","Finals":"🏁","Pre-mock":"🧪","Mock":"🎯","Board or Cambridge exam":"🎓"}[g])+" "+g+'</button>'; }).join("")+'</div>'; }
-function goalLine(){ return (typeof S!=="undefined"&&S&&S.goal)?"\nTHE STUDENT IS PREPARING FOR: "+S.goal+" (school exams such as midterms and finals cover the topics taught so far or the whole year; tailor revision, practice and timing to that).":""; }
+function goalPicker(){ var cur=(typeof S!=="undefined"&&S&&S.examFor)||""; return '<div class="row" style="flex-wrap:wrap;gap:6px">'+GOALS.map(function(g){ return '<button type="button" class="chip" data-act="set-goal" data-g="'+g+'" aria-pressed="'+(cur===g)+'">'+({"Class test":"📝","Midterm":"📘","Finals":"🏁","Pre-mock":"🧪","Mock":"🎯","Board or Cambridge exam":"🎓"}[g])+" "+g+'</button>'; }).join("")+'</div>'; }
+function goalLine(){ return (typeof S!=="undefined"&&S&&S.examFor)?"\nTHE STUDENT IS PREPARING FOR: "+S.examFor+" (school exams such as midterms and finals cover the topics taught so far or the whole year; tailor revision, practice and timing to that).":""; }
 function allSubj(){ var o={}; ORDER.forEach(function(s){ o[s]=1; }); return o; }
 var TYPES = ["Concept","Case","Compare","Viva"];
 var TYPE_LABEL = {Concept:"Concept",Case:"Worked example",Compare:"Compare",Viva:"Short answer"}; function tlab(t){ return TYPE_LABEL[t]||t; }
@@ -611,7 +659,7 @@ var LS = {
 var PROV_DEF={ anthropicBase:"https://api.anthropic.com", openrouterBase:"https://openrouter.ai/api/v1", anthropicVersion:"2023-06-01",
   models:["claude-fable-5-2","claude-opus-5-5","claude-sonnet-5-5","claude-haiku-5-5"], claudeMode:"claude-sonnet-5-5", timeoutMs:90000 };
 var DEF = {name:"", examDate:"", mode:"system", accent:"#0a6cff", accent2:"#ffb020", glass:"high", bg:"aurora", motion:"on", fs:16, goal:40, apiKey:"", orModel:"anthropic/claude-sonnet-5.5", gemKey:"", gemModel:"gemini-3.5-flash-lite", provider:"gemini"};
-var S = Object.assign({}, DEF, LS.get("settings",{}));
+var S = Object.assign({}, DEF, LS.get("settings",{})); if(typeof S.goal==="string"&&isNaN(+S.goal)){ if(!S.examFor) S.examFor=S.goal; S.goal=DEF.goal||40; }
 function nm(pre,post){ return S.name?(pre||"")+S.name+(post||""):""; }
 if(!S.apiKey && window.OLREV_DEFAULT_KEY) S.apiKey=window.OLREV_DEFAULT_KEY;
 if(!S.elKey && window.OLREV_DEFAULT_ELKEY) S.elKey=window.OLREV_DEFAULT_ELKEY;
@@ -901,10 +949,7 @@ var QUOTES=["Small daily wins add up to a great exam.","Understand the system on
 function greet(){ var h=new Date().getHours(); return h<5?"Late night grind":h<12?"Good morning":h<17?"Good afternoon":"Good evening"; }
 function viewHome(){
   setCrumbs([["Home"]]);
-  if(!S.track){
-    app.innerHTML='<section class="hero glass" style="text-align:center;justify-items:center"><span class="wave">🎓</span><h1>Welcome to OLRev</h1><p>Which class are you in? Grades 6, 7 and 8 pick their grade; Class 10 students pick Midterm or Full syllabus (finals, mocks and CIE); Class 11 students pick Class 11 (CIE). You can switch any time in Settings.</p></section>'+'<h3 class="sys-board" style="margin:14px 0 6px">What are you preparing for?</h3>'+goalPicker()+sysPicker("pick-track");
-    return;
-  }
+  if(!S.track){ viewWizard(); return; }
   var total=CARDS.length, known=countKnown(CARDS), due=dueList().length, dl=daysLeft();
   var td=DAYS[today()]||0, goal=S.goal||40, qacc=quizAcc();
   var q=QUOTES[new Date().getDate()%QUOTES.length];
@@ -1347,7 +1392,7 @@ function viewSettings(){
   setCrumbs([["Home","home"],["Settings"]]);
   var h='<section class="hero glass"><span class="wave">⚙️</span><h1>Settings & themes</h1><p>Make OLRev yours. Everything saves automatically on this device.</p></section><section class="glass setgrid" style="padding:22px">'+
     '<div class="setrow"><label for="s-name">Your name</label><input class="input" id="s-name" value="'+esc(S.name)+'" maxlength="30" placeholder="Optional"></div>'+
-    '<div class="setrow"><label>Preparing for</label>'+goalPicker()+'</div>'+
+    '<div class="setrow"><label>Your setup</label><div class="row" style="flex-wrap:wrap;gap:6px;align-items:center"><span>'+esc([S.setupSys,S.setupGrade].filter(Boolean).join(" · ")||SYS.name)+'</span><button type="button" class="chip" data-act="wz-redo">🔄 Change system, grade or exam</button></div></div>'+'<div class="setrow"><label>Preparing for</label>'+goalPicker()+'</div>'+
     '<div class="setrow"><label>Class or syllabus</label><div style="display:grid;gap:6px">'+BOARDS.map(function(b){ return '<div class="row"><small style="min-width:100%;opacity:.75">'+b[1]+'</small>'+TRACKS.filter(function(t){ return SYSTEMS[t].board===b[0]; }).map(function(t){ return '<button type="button" class="chip" data-act="set-track" data-t="'+t+'" aria-pressed="'+(curTrack()===t)+'">'+SYSTEMS[t].icon+' '+SYSTEMS[t].name+'</button>'; }).join("")+'</div>'; }).join("")+'</div></div>'+
     (ALLMODS.length>1?'<div class="setrow"><label>My subjects</label><div class="row">'+ALLMODS.map(function(m){ var on=MYHIDE.indexOf(m.id)<0; return '<button type="button" class="chip" data-act="tog-sub" data-m="'+m.id+'" aria-pressed="'+on+'">'+m.icon+' '+esc(m.name)+'</button>'; }).join("")+'</div><small class="hint">Turn off subjects you do not take. They disappear from home, quizzes, exam questions and study sessions (your progress is kept).</small></div>':'')+
     '<div class="setrow"><label for="s-examdate">Next exam date</label><input class="input" id="s-examdate" type="date" value="'+esc(S.examDate)+'"></div>'+
@@ -1442,9 +1487,11 @@ function act(a, el){
     case "star": { var id=d.id; if(BM[id]) delete BM[id]; else BM[id]=1; saveAll(); toast(BM[id]?"Bookmarked ⭐":"Bookmark removed"); render(); return; }
     case "type": SV.type=d.type; SV.idx=0; SV.shown=false; render(); return;
     case "review-due": startStudy(shuffle(dueList().map(function(c){ return c.id; })),"Due reviews"); return;
+    case "wz-sys": case "wz-grade": case "wz-exam": case "wz-back": wizAct(a,d.v); return;
+    case "wz-redo": S.track=""; saveAll(); location.hash=""; location.reload(); return;
     case "pick-track": S.track=SYSTEMS[d.t]?d.t:"mid"; saveAll(); if(S.track!==curTrack()){ location.reload(); } else { renderSide(); render(); } return;
     case "tog-sub": if(d.m){ var hh=(S.hide||[]).slice(), ix=hh.indexOf(d.m); if(ix>=0) hh.splice(ix,1); else { if(ALLMODS.filter(function(m){ return hh.indexOf(m.id)<0; }).length<=1){ toast("Keep at least one subject"); return; } hh.push(d.m); } S.hide=hh; saveAll(); toast("Updating your subjects…"); setTimeout(function(){ location.reload(); },300); } return;
-    case "set-goal": S.goal=(S.goal===d.g?"":d.g); saveAll(); toast(S.goal?"Preparing for "+S.goal+" ✓":"Exam goal cleared"); render(); return;
+    case "set-goal": S.examFor=(S.examFor===d.g?"":d.g); saveAll(); toast(S.examFor?"Preparing for "+S.examFor+" ✓":"Exam goal cleared"); render(); return;
     case "set-track": if(d.t&&SYSTEMS[d.t]&&d.t!==curTrack()){ S.track=d.t; saveAll(); toast("Switching to "+SUBJ[d.t].name+"…"); setTimeout(function(){ location.hash=""; location.reload(); },300); } return;
     case "continue": go(LS.get("last","m-"+DATA[0].id+"-"+ORDER[0]+"-cards")); return;
     case "open-ai": openAI(); return;
@@ -6291,7 +6338,7 @@ window.__olrev={addFiles:addFiles,files:function(){ return FILES; },render:rende
   var G='#side [data-go="';
   var S=[
     {t:"👋 Hello, welcome to OLRev!",x:"OLRev is your O Level revision app for Physics, Chemistry, Math, Computer Science, Islamiyat and Pakistan Studies, plus English Language for Class 11. This tour shows you every part of the app and how to use it. Use Next and Back (or the arrow keys), and skip whenever you like.",go:"Show me around"},
-    {c:"Getting started",s:'#app [data-act="pick-track"]',o:1,up:1,t:"🏁 Pick your exam",x:"Class 10: choose Midterm to see only your midterm topics, or Full syllabus for pre-mocks, mocks and the CIE. Class 11: choose Class 11 (CIE) for Physics, Chemistry, Math, Computer Science and English Language 1123. You can switch anytime in Settings."},
+    {c:"Getting started",s:'#app .grid.wiz',o:1,t:"🏁 Set up your app",x:"When this tour ends, pick your system (Cambridge O Level, IGCSE, Federal Board or middle school), then your grade, then what you are studying for: midterm, final term, mock or the real CIE or board exam. OLRev then shows only your subjects. You can change it any time in Settings."},
     {c:"Getting started",s:"#menu-btn",m:1,t:"☰ The menu",x:"Tap this button to open the menu. Every part of OLRev lives in there."},
     {c:"Getting started",s:G+'home"]',d:1,t:"🏠 Home",x:"Your dashboard: how much you know, the flashcards due today, your exam countdown and your study streak."},
     {c:"Subjects",s:G+'m-m01"]',d:1,t:"📚 Your subjects",x:"Click a subject to open it. You'll see every topic and its subtopics (for example 📂 Life in Makkah › Migration to Abyssinia), with flashcards, notes and tables for each. The % shows how much of that subject you already know."},
