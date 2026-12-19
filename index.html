@@ -908,6 +908,7 @@ function render(fromHash){
   var n=ROUTE.name, p=ROUTE.parts;
   try{
     if(n==="m" && MOD[p[0]] && SUBJ[p[1]]) viewSubject(p[0],p[1],p[2]||"cards");
+    else if(n==="m" && MOD[p[0]]){ var fs=ORDER.filter(function(s){ var ms=MOD[p[0]].subjects; return SUBJ[s] && (!ms || ms[s]); })[0]||ORDER[0]; location.replace("#m-"+p[0]+"-"+fs+"-"+(p[1]&&!SUBJ[p[1]]?p[1]:"cards")); return; }
     else if(n==="atlas" && SUBJ[p[0]]) viewAtlas(p[0]);
     else if(n==="studio") viewStudio(p);
     else if(n==="study") (p[0]==="run"?viewStudyRun():viewStudyBuilder());
@@ -6793,7 +6794,7 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
       sayBox.addEventListener("click",function(e){ var b=e.target.closest("[data-t]"); if(!b||!TR) return; var k=b.dataset.t;
         if(picBusy||QZ2) return; if(k==="next") trGo(TR.i+1); else if(k==="back") trGo(TR.i-1); else if(k==="stop") trEnd(); else if(k==="look"){ var se=TR.stops[TR.i].el, im=se.tagName==="IMG"?se:se.querySelector("img"); if(im) lookAndQuiz({src:im.currentSrc||im.src,title:im.alt||"the picture on this page"}); } else if(k==="pic"){ var sp=TR.plan[TR.i]; var crumb=((document.querySelector(".crumbs,#crumbs")||{}).innerText||"").split(/[›>\n]/).map(function(x){ return x.trim(); }).filter(function(x){ return x&&!/^home$/i.test(x); })[0]||""; var term=sp.img||((crumb?crumb.replace(/\b(grade|class)\s*\d+|\d{4}|\(.*?\)/gi," ")+" ":"")+(TR.stops[TR.i].t.split("\n")[0]||"").replace(/[^\w\s'-]/g," ")).replace(/\s+/g," ").trim().slice(0,70); fetchPicture(term,"Let me grab a picture of that."); } else if(k==="snd"){ ST.voice=!ST.voice; save(); if(!ST.voice) try{ speechSynthesis.cancel(); }catch(x){} trShow(); }
         else if(k==="show"){ var st=TR.plan[TR.i]; var r=st&&st.go; var lbl=st&&st.goLabel; trEnd(true); if(r&&A()){ A().go(r); setTimeout(function(){ say("✨ Here it is"+(lbl?": "+esc(lbl):"")+". Tap me and choose Explain this page to walk through it.",null,null,7000); },700); } } });
-      addEventListener("keydown",function(e){ if(!TR||QZ2||/^(INPUT|TEXTAREA)$/.test((e.target||{}).tagName||"")) return; if(e.key==="ArrowRight") trGo(TR.i+1); else if(e.key==="ArrowLeft") trGo(TR.i-1); else if(e.key==="Escape") trEnd(); });
+      addEventListener("keydown",function(e){ if(!TR||QZ2||/^(INPUT|TEXTAREA)$/.test((e.target||{}).tagName||"")) return; if(TR.busyUntil&&Date.now()<TR.busyUntil) return; if(e.key==="ArrowRight") trGo(TR.i+1); else if(e.key==="ArrowLeft") trGo(TR.i-1); else if(e.key==="Escape") trEnd(); });
       addEventListener("resize",function(){ if(TR) trPlace(true); });
     }
   }
@@ -6898,7 +6899,7 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
     if(!TR) return; if(!TR.plan){ return; }
     if(i>=TR.plan.length){ trEnd(); return; } if(i<0) i=0;
     endVfx(); if(TR.i>=0&&TR.stops[TR.i]) TR.stops[TR.i].el.classList.remove("wz-focus");
-    TR.i=i; var e=TR.stops[i].el; e.classList.add("wz-focus");
+    TR.i=i; TR.busyUntil=Date.now()+1800; var e=TR.stops[i].el; e.classList.add("wz-focus");
     var r=e.getBoundingClientRect(), inView=r.top>70&&r.bottom<innerHeight-40;
     sayBox.classList.remove("show");
     if(!inView){ try{ e.scrollIntoView({behavior:"smooth",block:"center"}); }catch(x){ e.scrollIntoView(); } setTimeout(function(){ if(TR&&TR.i===i){ var d=trMove(e); setTimeout(function(){ if(TR&&TR.i===i) trShow(); },d+400); } },800); }
