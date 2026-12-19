@@ -819,11 +819,11 @@ function placeTip(el){
 }
 function showGlossTip(el){
   var g=GLOSS[+el.dataset.g]; if(!g) return;
-  tipFor=el;
+  tipFor=el; tip.style.pointerEvents="";
   tip.innerHTML="<b>"+esc(g.t)+"</b>"+esc(g.d)+'<div class="tipact"><button class="btn sm ghost" data-tipact="ai" data-term="'+esc(g.t)+'">✨ Explain more</button><button class="btn sm ghost" data-tipact="gloss" data-term="'+esc(g.t)+'">📖 Glossary</button></div>';
   placeTip(el);
 }
-function showTextTip(el){ tipFor=el; tip.innerHTML=esc(el.dataset.tip); placeTip(el); }
+function showTextTip(el){ tipFor=el; tip.style.pointerEvents="none"; tip.innerHTML=esc(el.dataset.tip); placeTip(el); }
 function hideTip(){ clearTimeout(tipTimer); tip.classList.remove("show"); tipFor=null; }
 document.addEventListener("pointerover",function(e){
   if(e.pointerType && e.pointerType!=="mouse") return;
@@ -865,7 +865,7 @@ document.addEventListener("selectionchange",function(){
     var gi=glossIndex(txt);
     if(typeof SELBAR!=="undefined" && SELBAR && !SELBAR.hidden) return;
     tip.innerHTML=(gi>=0?"<b>"+esc(GLOSS[gi].t)+"</b>"+esc(GLOSS[gi].d):"<b>"+esc(txt)+"</b>Want this explained?")+'<div class="tipact"><button class="btn sm" data-tipact="word" data-term="'+esc(txt)+'">✨ Explain "'+esc(txt.length>24?txt.slice(0,24)+"…":txt)+'"</button></div>';
-    tipFor={isConnected:true};
+    tipFor={isConnected:true}; tip.style.pointerEvents="";
     tip.classList.add("show");
     var tw=tip.offsetWidth, th=tip.offsetHeight;
     tip.style.left=Math.min(Math.max(8,r.left+r.width/2-tw/2),innerWidth-tw-8)+"px";
@@ -874,10 +874,23 @@ document.addEventListener("selectionchange",function(){
 });
 
 /* bridge for the cozy wizard */
+window.__wzBusy=false;
 window.OLAPI={due:function(){ return dueList().length; },streak:function(){ return streak(); },todayN:function(){ return DAYS[today()]||0; },goal:function(){ return +S.goal||40; },daysLeft:function(){ return daysLeft(); },name:function(){ return S.name||""; },hasTrack:function(){ return !!S.track; },
-  act:function(a){ act(a,{dataset:{}}); },go:function(r){ go(r); },openAI:function(){ openAI(); },ask:function(t){ openAI(); aiSend(t); },
-  mic:function(){ openAI(); setTimeout(function(){ var b=document.getElementById("ai-mic"); if(b) b.click(); },450); },
-  explainPage:function(){ var t=(typeof currentCardText==="function"&&currentCardText())||((document.getElementById("app")||{}).innerText||"").slice(0,1800); openAI(); aiSend("Explain what is on my screen right now, simply and in exam detail:\n\n"+t); }};
+  act:function(a){ act(a,{dataset:{}}); },go:function(r){ go(r); },md:function(t){ return md(t); },
+  routes:function(){ var out=[]; document.querySelectorAll("#side [data-go]").forEach(function(e){ var g=e.dataset.go, l=(e.innerText||"").replace(/\s+/g," ").trim(); if(g&&l&&!out.some(function(o){ return o.route===g; })) out.push({route:g,label:l.slice(0,50)}); }); return out.slice(0,60); },
+  pageText:function(){ return ((typeof currentCardText==="function"&&currentCardText())||((document.getElementById("app")||{}).innerText||"")).slice(0,1800); },
+  wizAsk:function(text,who,hist,cb,opts){
+    if(AI.busy){ cb.err("Rev is still answering something. Give me a moment and ask again."); return; }
+    if(AI.mode!=="claude" && AI.mode!=="key"){ cb.err("I need an AI key to think. Add a free Gemini key in Settings, or use the OLRev app, and I'll be ready.",true); return; }
+    var saved=AI.msgs, oi=instr;
+    AI.msgs=hist.filter(function(m){ return m.r!=="t"; }).slice(-14).map(function(m){ return {role:m.r==="u"?"user":"assistant",text:m.t}; }).concat([{role:"user",text:text}]);
+    instr=function(){ return oi().replace(/\bRev\b/g,who)+"\n\nYOU ARE "+who.toUpperCase()+", a small, warm pixel-art wizard who lives in the corner of the student's OLRev app (Rev is a different helper; you are "+who+"). Speak as "+who+": friendly, encouraging, a little magical but never cheesy. Keep replies short (under 120 words) unless the student asks for more or wants a plan. You can still use the app tools to act for the student."; };
+    AI.busy=true; window.__wzBusy=true; window.__wzTool=cb.tool; liveBubble=cb.bubble; CUR_IMGS=(opts&&opts.imgs&&AI.mode==="key")?opts.imgs.slice():[];
+    var ctx="[App context: "+JSON.stringify(describeView()).slice(0,2500)+"]\n\n"+text;
+    var pr=AI.mode==="claude"?aiViaClaude(ctx):aiViaOpenRouter(ctx);
+    function restore(){ instr=oi; AI.msgs=saved; AI.busy=false; AI.ctrl=null; liveBubble=null; window.__wzBusy=false; window.__wzTool=null; }
+    pr.then(function(ans){ restore(); cb.ok(ans); },function(err){ restore(); var m=err&&err.name==="AbortError"?"Stopped.":err&&err.quota?err.message:err&&err.code==="rate_limited"?"Too many requests right now. Try again in a minute.":err&&err.code==="not_granted"?"AI access wasn't granted. Allow it when asked, then try again.":"My spell fizzled"+(err&&err.message?": "+err.message:"")+". Try again in a moment."; cb.err(m); });
+  }};
 /* ---------- router ---------- */
 var app=$("#app"), crumbs=$("#crumbs");
 var ROUTE={name:"home",parts:[]}; var PLUS={};
@@ -944,7 +957,7 @@ function renderSide(){
   h+='<div class="lbl">'+T("Practice")+'</div>'+nb("✍️","Exam questions","exq","Past-paper style long and structured questions with full-mark model answers, in the real Cambridge format")+nb("🃏","Study session","study","Build your own flashcard session from any subjects, topics and card types",due?due+" due":"")+nb("📝","Quiz & exam mode","quiz","MCQ practice and timed exams generated from all the tables, with explanations for every option")+nb("🏦","MCQ & BCQ bank","bank","Best choice questions for every subject, with explanations, offline",bankTotal()?bankTotal():"");
   h+='<div class="lbl">Exam prep</div>'+nb("🎯","Weak topics","weak","Your accuracy for every topic, and one tap to fix the weakest")+nb("🏁","Mock exam","mock","A full timed MCQ paper for any subject, with the real number of questions and time, and a breakdown")+nb("📑","Mark schemes","marking","Official Cambridge mark schemes you can open or copy, how every paper is marked, OLRev mark schemes and past-paper analysis")+nb("📜","Past papers","papers","Every official past paper, mark scheme, examiner report and syllabus by subject, plus uploading your own papers")+nb("⚡","Rapid review","rapid","Mnemonics, one-liners and exam pearls for the night before")+nb("🏆","My results","results","Log your real exam marks and compare them with your mocks")+nb("👥","Study group","group","Challenge friends on the same MCQs, with a leaderboard");
   h+='<div class="lbl">Cheat sheets</div>'+nb("📊","Cheat sheets","atlas-"+ORDER[0],"Every table and quick-reference sheet across all subjects");
-  h+='<div class="lbl">You</div>'+nb("📂","My files","files","Upload past papers, syllabus, marking schemes, notes or photos. Rev reads them for you",FILES.length?FILES.length:"")+nb("📖","Glossary","glossary","Every term you can hover over, A to Z")+nb("🗂️",T("Saved"),"saved","Everything you made, with a 🗑️ to delete any of it. Plus backups")+nb("🔄","Sync & share","sync","Keep your devices in step and share decks with friends")+nb("📈","Progress","stats","Stats, streak and quiz history")+nb("⚙️","Settings & themes","settings","Name, exam system, exam date, colors, dark mode, AI and backups")+nb("📲","Install & offline","install","Use OLRev as an app on phone, tablet and laptop")+nb("🧭","App tutorial","tour","Replay the step-by-step tour of OLRev");
+  h+='<div class="lbl">You</div>'+nb("📂","My files","files","Upload past papers, syllabus, marking schemes, notes or photos. Rev reads them for you",FILES.length?FILES.length:"")+nb("📖","Glossary","glossary","Every term you can hover over, A to Z")+nb("🗂️",T("Saved"),"saved","Everything you made, with a 🗑️ to delete any of it. Plus backups")+nb("🔄","Sync & share","sync","Keep your devices in step and share decks with friends")+nb("📈","Progress","stats","Stats, streak and quiz history")+nb("⚙️","Settings & themes","settings","Name, exam system, exam date, colors, dark mode, AI and backups")+nb("📲","Install & offline","install","Use OLRev as an app on phone, tablet and laptop");
   h+='</nav><div class="foot">'+(dl!=null?(dl>0?"⏳ "+plural(dl,"day")+" to your exam":dl===0?"🍀 Exam day. You've got this.":"🎉 Exam done!"):"Set your exam date in Settings")+' · 🔥 '+streak()+'</div>';
   $("#side").innerHTML=h; translateSide();
 }
@@ -1887,7 +1900,7 @@ $("#ai-in").addEventListener("keydown",function(e){ if(e.key==="Enter" && !e.shi
 function wrapTools(){ return TOOLS.map(function(t){ return {name:t.name,description:t.description,inputSchema:t.inputSchema,execute:function(inp){ AI.msgs.push({role:"tool",text:toolLabel(t.name,inp)}); drawChatKeepLast(); var r=t.execute(inp||{}); return r; }}; }); }
 function toolLabel(n,i){ return ({navigate:"Opening "+(i.view||"")+(i.module?" · "+(MOD[i.module]||{}).name:"")+(i.subject?" "+i.subject:""),search_content:"Searching for “"+(i.query||"")+"”",get_card:"Reading a card",open_card:"Opening a card",start_flashcards:"Starting flashcards",start_quiz:"Starting a quiz",create_mcqs:"Building your MCQ quiz ("+((i.questions||[]).length)+" questions)",bookmark_card:"Bookmarking",add_note:"Saving a note",set_theme:"Changing theme",set_exam_date:"Setting exam date",get_progress:"Checking your progress",get_current_view:"Looking at your screen"})[n]||n; }
 var liveBubble=null;
-function drawChatKeepLast(){ var keep=liveBubble?liveBubble.innerHTML:""; drawChat(); if(AI.busy){ liveBubble=document.createElement("div"); liveBubble.className="msg bot"; liveBubble.innerHTML=keep||"<p>…</p>"; $("#ai-body").appendChild(liveBubble); $("#ai-body").scrollTop=1e9; } }
+function drawChatKeepLast(){ if(window.__wzBusy){ try{ var lm=AI.msgs[AI.msgs.length-1]; if(lm&&lm.role==="tool"&&window.__wzTool) window.__wzTool(lm.text); }catch(e){} return; } var keep=liveBubble?liveBubble.innerHTML:""; drawChat(); if(AI.busy){ liveBubble=document.createElement("div"); liveBubble.className="msg bot"; liveBubble.innerHTML=keep||"<p>…</p>"; $("#ai-body").appendChild(liveBubble); $("#ai-body").scrollTop=1e9; } }
 var CUR_IMGS=[], PEND_IMGS=[];
 function aiSend(text){
   if(AI.busy) return;
@@ -6380,7 +6393,7 @@ window.__olrev={addFiles:addFiles,files:function(){ return FILES; },render:rende
     {c:"You",s:G+'settings"]',d:1,t:"⚙️ Settings & themes",x:"Set your name, choose Midterm (Class 10), Full syllabus (Class 10) or Class 11 (CIE), add your exam date for the countdown, and change colors, backgrounds and dark mode."},
     {c:"You",s:G+'guide"]',d:1,o:1,t:"📘 How to use",x:"A written guide to every feature, if you want to read the details."},
     {c:"You",s:G+'install"]',d:1,t:"📲 Install & offline",x:"Install OLRev on your phone, tablet or laptop like a normal app. Most of it works without internet; only Rev and online links need a connection."},
-    {c:"You",s:G+'tour"]',d:1,t:"🧭 App tutorial",x:"Replay this tour anytime from here."},
+    {c:"You",s:"#cozyWiz .wz",o:1,t:"🧙 Meet Merlin",x:"This little wizard is your study companion. Tap him to chat with him, plan your day, explain a page, quiz your weak spots, start a focus timer or replay this tour. He reads at his desk, sleeps at night and cheers your right answers. You can rename him by tapping his name."},
     {c:"Top bar",s:"#gsearch",t:"🔎 Search everything",x:"Type any word to find flashcards, notes and glossary terms across every subject. On a laptop, press Ctrl+K."},
     {c:"Top bar",s:"#vid-btn",o:1,t:"▶️ Videos",x:"Paste any video link (YouTube, for example) to watch it in a small window while you keep studying."},
     {c:"Top bar",s:"#tool-btn",o:1,t:"✏️ Drawing tools",x:"Draw on any page with a pen, pencil, marker, highlighter, eraser or ruler. Great for marking up notes, diagrams and graphs."},
@@ -6509,14 +6522,85 @@ window.__olrev={addFiles:addFiles,files:function(){ return FILES; },render:rende
 #cozyWiz .bub.show{display:block;animation:wzPop .25s ease-out}
 #cozyWiz .bub .x{position:absolute;top:3px;right:5px;border:0;background:none;font-size:15px;line-height:1;color:#6b6080;cursor:pointer;padding:3px}
 #cozyWiz .bub .go{display:inline-block;margin-top:6px;padding:4px 9px;border-radius:8px;background:#2a2238;color:#ffe27a;font-weight:700;font-size:12px}
-#wzMenu{position:fixed;right:10px;bottom:calc(var(--wzu,3px)*44 + 6px);z-index:125;width:min(280px,calc(100vw - 20px));padding:10px;border-radius:16px;background:#1b1724f2;color:#f4efff;border:2px solid #3a3150;box-shadow:0 12px 30px rgba(0,0,0,.35);font:500 13px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;display:none}
-#wzMenu.show{display:block;animation:wzPop .2s ease-out}
-#wzMenu .hd{display:flex;align-items:center;gap:8px;margin:0 2px 8px}#wzMenu .hd b{font-size:15px}#wzMenu .hd .x{margin-left:auto;border:0;background:none;color:#b9add6;font-size:18px;cursor:pointer}
-#wzMenu .st{font-size:12px;color:#cbbfe8;margin:0 2px 8px;line-height:1.5}
-#wzMenu .gr{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-#wzMenu button.it{display:flex;align-items:center;gap:6px;text-align:left;border:1px solid #3a3150;background:#2a2238;color:#f4efff;border-radius:10px;padding:8px;font:inherit;font-size:12.5px;cursor:pointer}
-#wzMenu button.it:hover{background:#3a3150;border-color:#6b5ca5}#wzMenu button.it.wide{grid-column:1/-1}
-#wzMenu .ask{display:flex;gap:6px;margin-bottom:8px}#wzMenu .ask input{flex:1;min-width:0;border:1px solid #3a3150;background:#120f19;color:#fff;border-radius:10px;padding:8px 10px;font:inherit}#wzMenu .ask button{border:0;border-radius:10px;padding:0 10px;background:#ffe27a;color:#1b1724;font-weight:700;cursor:pointer}
+#wzMenu{position:fixed;right:10px;bottom:calc(var(--wzu,3px)*44 + 6px);z-index:125;width:min(360px,calc(100vw - 20px));height:min(560px,calc(100vh - var(--wzu,3px)*44 - 30px));display:none;flex-direction:column;border-radius:18px;background:#1b1724f5;color:#f4efff;border:2px solid #3a3150;box-shadow:0 14px 36px rgba(0,0,0,.4);font:500 13.5px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}
+#wzMenu.show{display:flex;animation:wzPop .2s ease-out}
+#wzMenu .hd{display:flex;align-items:center;gap:9px;padding:10px 12px;border-bottom:1px solid #3a3150;background:#241e33}
+#wzMenu .av{width:34px;height:34px;border-radius:10px;background:#2f6f8f center 18%/170% auto no-repeat;image-rendering:pixelated;flex:none;border:1px solid #4a3f66}
+#wzMenu .nm{font-weight:800;font-size:15px;cursor:text;border-radius:6px;padding:0 3px}#wzMenu .nm:hover{background:#3a3150}
+#wzMenu .nmi{font:inherit;font-weight:800;font-size:15px;width:130px;background:#120f19;color:#fff;border:1px solid #6b5ca5;border-radius:6px;padding:1px 5px}
+#wzMenu .sub{font-size:11.5px;color:#b9add6}#wzMenu .hd .x{margin-left:auto;border:0;background:none;color:#b9add6;font-size:20px;cursor:pointer;line-height:1}
+#wzMenu .chips{display:flex;flex-wrap:wrap;gap:5px;padding:8px 10px;border-bottom:1px solid #3a3150}
+#wzMenu .chips button{border:1px solid #3a3150;background:#2a2238;color:#f4efff;border-radius:999px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}#wzMenu .chips button:hover{background:#3a3150;border-color:#6b5ca5}
+#wzMenu .log{flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain}
+#wzMenu .m{max-width:88%;padding:8px 11px;border-radius:13px;word-wrap:break-word}#wzMenu .m p{margin:0 0 6px}#wzMenu .m p:last-child{margin:0}#wzMenu .m ul,#wzMenu .m ol{margin:4px 0;padding-left:18px}
+#wzMenu .m.w{align-self:flex-start;background:#2a2238;border:1px solid #3a3150;border-bottom-left-radius:4px}#wzMenu .m.u{align-self:flex-end;background:#ffe27a;color:#1b1724;border-bottom-right-radius:4px}
+#wzMenu .m.t{align-self:flex-start;font-size:11.5px;color:#b9add6;background:none;padding:0 4px}#wzMenu .m a{color:#9fe3ff}#wzMenu .m code{background:#120f19;padding:0 4px;border-radius:4px}
+#wzMenu .m .go{display:inline-block;margin-top:6px;padding:4px 9px;border-radius:8px;background:#ffe27a;color:#1b1724;font-weight:700;font-size:12px;cursor:pointer;border:0}
+#wzMenu .dots i{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#b9add6;animation:wzDot 1s infinite}#wzMenu .dots i:nth-child(2){animation-delay:.15s}#wzMenu .dots i:nth-child(3){animation-delay:.3s}
+#wzMenu form{display:flex;gap:6px;padding:9px 10px;border-top:1px solid #3a3150;background:#241e33}
+#wzMenu form input{flex:1;min-width:0;border:1px solid #3a3150;background:#120f19;color:#fff;border-radius:11px;padding:9px 11px;font:inherit}
+#wzMenu form button{border:0;border-radius:11px;padding:0 12px;background:#ffe27a;color:#1b1724;font-weight:800;cursor:pointer;font:inherit;font-weight:800}#wzMenu form .mic{background:#2a2238;color:#fff;border:1px solid #3a3150;padding:0 10px}#wzMenu form .mic.on{background:#e8452c;border-color:#e8452c}
+@keyframes wzDot{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+
+#wzFly{position:fixed;z-index:126;width:68px;height:98px;left:0;top:0;pointer-events:none;transition:left .9s cubic-bezier(.45,.05,.3,1),top .9s cubic-bezier(.45,.05,.3,1);filter:drop-shadow(0 4px 4px rgba(0,0,0,.3))}
+#wzFly img{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#wzFly .ww{transform-origin:89.2% 43.4%}
+#wzFly.fly .bd{animation:wzFlyBob .5s ease-in-out infinite}#wzFly.fly{transform:rotate(-8deg)}
+#wzFly.walk .bd{animation:wzStep .32s steps(2) infinite}
+#wzFly.talk .ww{animation:wzTalk 2.6s ease-in-out infinite}
+#wzFly.face-l .bd{transform:scaleX(-1)}
+#wzFly .trail{position:absolute;left:50%;top:70%;width:6px;height:6px;background:#ffe27a;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:wzTrail .9s ease-out forwards}
+.wz-focus{outline:3px solid #ffd34d!important;outline-offset:4px;box-shadow:0 0 0 8px rgba(255,211,77,.18)!important;border-radius:10px;transition:outline-color .3s}
+#wzSay{position:fixed;z-index:127;width:min(330px,calc(100vw - 20px));padding:11px 12px 10px;border-radius:14px;background:#fffdf5;color:#2a2238;border:2px solid #2a2238;box-shadow:4px 4px 0 #2a223855;font:500 13.5px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;display:none;transition:left .5s,top .5s}
+#wzSay.show{display:block;animation:wzPop .25s ease-out}
+#wzSay .hd{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#6b6080;margin-bottom:4px}#wzSay .hd b{color:#2a2238}
+#wzSay .bd2{max-height:min(260px,40vh);overflow:auto}#wzSay .bd2 p{margin:0 0 6px}#wzSay .bd2 p:last-child{margin:0}#wzSay .bd2 ul{margin:4px 0;padding-left:18px}
+#wzSay .ctl{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;align-items:center}
+#wzSay .ctl button{border:2px solid #2a2238;background:#fff;color:#2a2238;border-radius:9px;padding:3px 9px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+#wzSay .ctl .nx{background:#2a2238;color:#ffe27a}#wzSay .ctl .sm{background:#ffe27a}#wzSay .ctl .sp{margin-left:auto}
+#wzSay .ctl .snd.on{background:#cfe9ff}
+#wzSay .dots i{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#6b6080;animation:wzDot 1s infinite}#wzSay .dots i:nth-child(2){animation-delay:.15s}#wzSay .dots i:nth-child(3){animation-delay:.3s}
+#cozyWiz.away .wz,#cozyWiz.away .owl{opacity:0;transition:opacity .2s}
+@keyframes wzFlyBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes wzStep{0%{transform:translateY(0) rotate(-2deg)}100%{transform:translateY(-3px) rotate(2deg)}}
+@keyframes wzTalk{0%,70%,100%{transform:rotate(0)}78%{transform:rotate(-14deg)}86%{transform:rotate(8deg)}}
+@keyframes wzTrail{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--tx),var(--ty)) scale(.3)}}
+@media (max-width:700px){#wzFly{width:50px;height:72px}#wzSay{left:10px!important;right:10px;width:auto;top:auto!important;bottom:10px}}
+
+#wzPic{position:fixed;z-index:125;width:min(320px,62vw);padding:8px 8px 6px;border-radius:12px;background:#fffdf5;border:3px solid #2a2238;box-shadow:5px 5px 0 #2a223855;display:none;transition:left .35s ease-out,top .35s}
+#wzPic.show{display:block}#wzPic img{display:block;width:100%;max-height:260px;object-fit:contain;border-radius:6px;background:#fff}
+#wzPic .cap{font:600 12px/1.35 system-ui,sans-serif;color:#2a2238;margin-top:5px;display:flex;gap:6px;align-items:flex-start}#wzPic .cap a{color:#6b5ca5;font-weight:500;white-space:nowrap}
+#wzPic .x{position:absolute;top:-12px;right:-12px;width:26px;height:26px;border-radius:50%;border:2px solid #2a2238;background:#ffe27a;font:800 13px/1 system-ui;cursor:pointer}
+#wzPic.land{animation:wzLand .45s ease-out}
+#wzRope{position:fixed;z-index:125;height:3px;background:repeating-linear-gradient(90deg,#8b5a3c 0 6px,#b98258 6px 12px);transform-origin:0 50%;display:none;pointer-events:none;border-radius:2px}
+#wzFly.pull .bd,#wzFly.pull .ww{transform-origin:50% 100%;animation:wzTug .55s ease-in-out infinite}
+#wzFly.fall{transition:transform .35s cubic-bezier(.3,1.6,.6,1)!important;transform:translate(-18px,30px) rotate(-82deg)}
+#wzFly .dizzy{position:absolute;left:10%;top:-14px;font-size:16px;animation:wzSpin 1s linear infinite}
+@keyframes wzTug{0%,100%{transform:rotate(0)}45%{transform:rotate(13deg) translateX(3px)}}
+@keyframes wzLand{0%{transform:scale(.96) rotate(-2deg)}60%{transform:scale(1.03) rotate(1deg)}100%{transform:none}}
+@keyframes wzSpin{to{transform:rotate(360deg)}}
+
+#wzRune{position:fixed;z-index:124;width:120px;height:40px;pointer-events:none;display:none}
+#wzRune.on{display:block}
+#wzRune i{position:absolute;inset:0;border-radius:50%;border:2px dashed #b48cff;box-shadow:0 0 14px #9b6bff,inset 0 0 10px #9b6bff;animation:wzRune 3s linear infinite}
+#wzRune i:nth-child(2){inset:7px 16px;border-color:#7fe3ff;box-shadow:0 0 10px #4fd0ff;animation-direction:reverse;animation-duration:2s}
+#wzRune b{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-around;font:700 12px/1 serif;color:#e2ccff;text-shadow:0 0 6px #b48cff;animation:wzRuneTxt 1.6s ease-in-out infinite}
+#wzClock{position:fixed;z-index:128;width:54px;height:54px;border-radius:50%;display:none;align-items:center;justify-content:center;pointer-events:none;background:conic-gradient(#ffd34d var(--p,100%),#3a3150 0);box-shadow:0 0 0 3px #1b1724,0 0 18px #b48cff}
+#wzClock.on{display:flex;animation:wzClockIn .5s cubic-bezier(.3,1.6,.6,1)}
+#wzClock span{width:42px;height:42px;border-radius:50%;background:#1b1724;color:#ffe27a;display:flex;align-items:center;justify-content:center;font:800 15px/1 ui-monospace,Menlo,monospace;text-shadow:0 0 6px #ffb84d}
+#wzClock.hurry{background:conic-gradient(#ff5a3c var(--p,100%),#3a3150 0);animation:wzPulse .5s ease-in-out infinite}#wzClock.hurry span{color:#ff9a7a}
+#wzClock.pop{animation:wzPopOut .5s ease-in forwards}
+#wzSay .opts{display:grid;gap:6px;margin-top:8px}
+#wzSay .opts button{text-align:left;border:2px solid #2a2238;background:#fff;color:#2a2238;border-radius:10px;padding:7px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+#wzSay .opts button:hover{background:#f3ecff}#wzSay .opts button.right{background:#c8f7c5;border-color:#2b8a3e}#wzSay .opts button.wrong{background:#ffd6cf;border-color:#c92a2a}
+#wzSay .opts input{border:2px solid #2a2238;border-radius:10px;padding:7px 10px;font:inherit}
+#wzSay.cast{box-shadow:0 0 0 3px #b48cff,4px 4px 0 #2a223855}
+.wzBurst{position:fixed;z-index:129;width:7px;height:7px;pointer-events:none;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:wzFw 1s ease-out forwards}
+@keyframes wzRune{to{transform:rotate(360deg)}}
+@keyframes wzRuneTxt{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes wzClockIn{0%{transform:scale(0) rotate(-180deg)}100%{transform:none}}
+@keyframes wzPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@keyframes wzPopOut{to{transform:scale(1.8);opacity:0}}
 @keyframes wzBreathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.022) translateY(-.5px)}}
 @keyframes wzSnore{0%,100%{transform:scaleY(1) rotate(0)}50%{transform:scaleY(1.035) rotate(-1.2deg)}}
 @keyframes wzBedBreathe{0%,100%{transform:rotate(-90deg) scale(.6)}50%{transform:rotate(-90deg) scale(.6,.625)}}
@@ -6549,7 +6633,7 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
  <span class="eye l"></span><span class="eye r"></span>
  <img class="px sflame" alt="" src="" data-p="sflame1">
  <span class="hstar"></span>
- <span class="hit" style="inset:0" role="button" tabindex="0" aria-label="Your wizard: open his menu" data-tip="Your wizard: tap for help, focus timer and more"></span>
+ <span class="hit" style="inset:0" role="button" tabindex="0" aria-label="Your study wizard: tap to talk" data-tip="Your study wizard: tap to talk, plan, focus and more"></span>
 </div>
 <img class="px bedf" alt="" src="" data-p="bedfront">
 <img class="px desk" alt="" src="" data-p="desk">
@@ -6614,7 +6698,7 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
   function react(cls,ms){ el.classList.remove("cheer","shrug"); void el.offsetWidth; el.classList.add(cls); setTimeout(function(){ el.classList.remove(cls); },ms||1000); }
   /* ---------- speech bubble ---------- */
   var bub=el.querySelector(".bub"), bubT=null, bubAct=null;
-  function say(msg,actLabel,fn,ms){ wake(); bub.innerHTML='<button type="button" class="x" aria-label="Dismiss" data-tip="Dismiss">×</button>'+msg+(actLabel?'<br><span class="go">'+actLabel+'</span>':""); bubAct=fn||null; bub.classList.add("show"); clearTimeout(bubT); bubT=setTimeout(hush,ms||14000); }
+  function say(msg,actLabel,fn,ms){ if(typeof TR!=="undefined"&&TR) return; wake(); bub.innerHTML='<button type="button" class="x" aria-label="Dismiss" data-tip="Dismiss">×</button>'+msg+(actLabel?'<br><span class="go">'+actLabel+'</span>':""); bubAct=fn||null; bub.classList.add("show"); clearTimeout(bubT); bubT=setTimeout(hush,ms||14000); }
   function hush(){ bub.classList.remove("show"); bubAct=null; }
   bub.addEventListener("click",function(e){ if(e.target.closest(".x")){ hush(); return; } var f=bubAct; hush(); if(f) f(); });
   /* ---------- proactive nudges ---------- */
@@ -6629,7 +6713,7 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
     if(Date.now()-actStart>50*60000 && Date.now()-lastAct<60000 && !focusOn() && once("break",1)) return say("☕ That's 50 minutes of studying. Take a 5-minute break?","Start a 5-minute break",function(){ startTimer("break",5); });
     if(h>=17 && td===0 && s>0 && once("streak",4)) return say("🔥 Keep your "+s+"-day streak alive: a few cards is enough.","Review now",function(){ A().act(due?"review-due":"continue"); });
     if(due>0 && once("due",3)) return say("📚 "+due+" card"+(due>1?"s are":" is")+" due for review"+(nm?", "+nm:"")+".","Review them now",function(){ A().act("review-due"); });
-    if(dl!=null && dl>0 && dl<=45 && once("exam",12)) return say("⏳ "+dl+" day"+(dl>1?"s":"")+" to your exam. Want me to plan your revision?","Make my plan",function(){ A().ask("Make me a realistic revision plan from today until my exam in "+dl+" days, using my weak topics, due cards and subjects. Day by day, short."); });
+    if(dl!=null && dl>0 && dl<=45 && once("exam",12)) return say("⏳ "+dl+" day"+(dl>1?"s":"")+" to your exam. Want me to plan your revision?","Make my plan",function(){ wizSay("Make me a realistic revision plan from today until my exam in "+dl+" days, using my weak topics, due cards and subjects. Day by day, short.","🗓️ Plan my revision"); });
     if(td>0 && td<g && once("goal",3)) return say("🎯 "+td+" of "+g+" cards today. Just "+(g-td)+" more!","Keep going",function(){ A().act("continue"); });
     if(once("tip",6)) return say("💡 "+TIPS[Math.floor(Math.random()*TIPS.length)]);
   }
@@ -6646,45 +6730,278 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
       return; }
     el.classList.add("timing"); var m=Math.floor(left/60000), s=Math.floor(left/1000)%60; t.textContent=(ST.tm.kind==="focus"?"📖 ":"☕ ")+m+":"+String(s).padStart(2,"0"); }
   el.querySelector(".tmr").addEventListener("click",function(){ openMenu(); });
-  /* ---------- menu (the assistant) ---------- */
+  /* ---------- the wizard's own chat space ---------- */
+  function wname(){ return ST.name||"Merlin"; }
+  ST.chat=ST.chat||[];
   function closeMenu(){ menu.classList.remove("show"); }
-  function openMenu(){
-    wake(); hush(); wokeUntil=Date.now()+90000; tick();
-    var due=num(function(a){ return a.due(); },0), s=num(function(a){ return a.streak(); },0), td=num(function(a){ return a.todayN(); },0), g=num(function(a){ return a.goal(); },40), dl=num(function(a){ return a.daysLeft(); },null), nm=num(function(a){ return a.name(); },"");
-    var hr=new Date().getHours(), hi=hr<5?"Still up":hr<12?"Good morning":hr<17?"Good afternoon":"Good evening";
-    var stat=["🔥 "+s+"-day streak","🎯 "+td+" / "+g+" today","📚 "+due+" due"].concat(dl!=null&&dl>=0?["⏳ "+dl+" days to exam"]:[]).join(" · ");
-    var f=focusOn(), tm=ST.tm;
-    menu.innerHTML='<div class="hd"><span style="font-size:20px">🧙</span><b>'+hi+(nm?", "+esc(nm):"")+'</b><button type="button" class="x" data-w="close" aria-label="Close" data-tip="Close">×</button></div>'+
-      '<div class="st">'+stat+'</div>'+
-      '<form class="ask"><input type="text" placeholder="Ask me anything…" aria-label="Ask the wizard"><button type="submit" data-tip="Send to the AI tutor">Ask</button></form>'+
-      '<div class="gr">'+
-      it("mic","🎙️","Talk to me","Speak your question; the AI tutor answers")+
-      it("review","🔁","Review "+(due?due+" due":"cards"),"Review the flashcards that are due now")+
-      it("continue","▶️","Continue","Jump back to where you left off")+
-      it("weak","🧠","Quiz my weak spots","A quick quiz on the topics you get wrong most")+
-      it("plan","🗓️","Plan my day","The AI tutor makes today's study plan from your due cards and weak topics")+
-      it("explain","💡","Explain this page","The AI tutor explains what's on your screen right now")+
-      (tm?it("stop","⏹️",(tm.kind==="focus"?"Stop focus":"End break"),"Stop the timer"):it("focus","⏱️","Focus 25 min","Start a 25-minute focus session; I'll read with you")+it("focus50","⏳","Focus 50 min","Start a 50-minute deep-focus session"))+
-      it("tour","📖","App tutorial","Replay the step-by-step tour of the app")+
-      it("hide","🙈","Hide me","Hide the wizard (bring him back in Settings)")+
-      '</div>';
-    menu.classList.add("show");
-    menu.querySelector("form").addEventListener("submit",function(e){ e.preventDefault(); var v=this.querySelector("input").value.trim(); if(!v||!A()) return; closeMenu(); A().ask(v); });
-    setTimeout(function(){ var i=menu.querySelector("input"); if(i&&innerWidth>700) i.focus(); },50);
-  }
-  function it(k,ic,label,tip){ return '<button type="button" class="it" data-w="'+k+'" data-tip="'+tip+'">'+ic+' '+label+'</button>'; }
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function mdx(t){ var a=A(); try{ return a&&a.md?a.md(t):"<p>"+esc(t)+"</p>"; }catch(e){ return "<p>"+esc(t)+"</p>"; } }
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition, rec=null;
+  function chips(){ var due=num(function(a){ return a.due(); },0), tm=ST.tm;
+    function c(k,l,t){ return '<button type="button" data-w="'+k+'" data-tip="'+t+'">'+l+'</button>'; }
+    return c("review","🔁 Review"+(due?" "+due:""),"Review the flashcards that are due now")+c("continue","▶️ Continue","Jump back to where you left off")+c("weak","🧠 Weak spots","A quick quiz on the topics you get wrong most")+c("plan","🗓️ Plan my day",wname()+" makes today's study plan")+c("explain","💡 Explain this page",wname()+" flies over and walks you through this page, section by section")+
+      (tm?c("stop",tm.kind==="focus"?"⏹️ Stop focus":"⏹️ End break","Stop the timer"):c("focus","⏱️ Focus 25","Start a 25-minute focus session")+c("focus50","⏳ Focus 50","Start a 50-minute deep-focus session"))+c("tour","📖 Tutorial","Replay the step-by-step tour of the app")+c("hide","🙈 Hide me","Hide "+wname()+" (bring him back in Settings)"); }
+  function drawLog(){ var lg=menu.querySelector(".log"); if(!lg) return;
+    var h=ST.chat.length?"":'<div class="m w"><p>Hi! I&#39;m <b>'+esc(wname())+'</b>, your study wizard. 🧙 Ask me anything about your subjects, or tap a spell above: I can plan your day, explain a page, quiz your weak spots or keep you focused.</p></div>';
+    ST.chat.slice(-30).forEach(function(m){ h+='<div class="m '+(m.r==="u"?"u":m.r==="t"?"t":"w")+'">'+(m.r==="u"?esc(m.t):m.r==="t"?esc(m.t):mdx(m.t))+'</div>'; });
+    lg.innerHTML=h; lg.scrollTop=1e9; }
+  var busy=false;
+  function wizSay(text,show){
+    var a=A(); if(!a||!a.wizAsk||busy) return;
+    if(!menu.classList.contains("show")) openMenu(true);
+    ST.chat.push({r:"u",t:show||text}); save(); drawLog();
+    var lg=menu.querySelector(".log"), live=document.createElement("div"); live.className="m w"; live.innerHTML='<span class="dots"><i></i><i></i><i></i></span>'; lg.appendChild(live); lg.scrollTop=1e9;
+    busy=true; el.classList.add("reading"); 
+    a.wizAsk(text,wname(),ST.chat.slice(0,-1),{
+      bubble:live,
+      tool:function(lbl){ var d=document.createElement("div"); d.className="m t"; d.textContent="✨ "+lbl; lg.insertBefore(d,live); lg.scrollTop=1e9; },
+      ok:function(ans){ busy=false; ST.chat.push({r:"w",t:ans||"Done."}); ST.chat=ST.chat.slice(-40); save(); drawLog(); react("cheer",600); },
+      err:function(msg,nokey){ busy=false; ST.chat.push({r:"w",t:msg}); save(); drawLog(); react("shrug",900);
+        if(nokey){ var lg2=menu.querySelector(".log"), b=document.createElement("div"); b.className="m w"; b.innerHTML='<button type="button" class="go" data-w="settings">Open AI settings</button>'; lg2.appendChild(b); lg2.scrollTop=1e9; } }
+    });
+  }
+  function openMenu(noFocus){
+    wake(); hush(); wokeUntil=Date.now()+90000; tick();
+    var due=num(function(a){ return a.due(); },0), s=num(function(a){ return a.streak(); },0), td=num(function(a){ return a.todayN(); },0), g=num(function(a){ return a.goal(); },40), dl=num(function(a){ return a.daysLeft(); },null);
+    var stat=["🔥 "+s+"-day streak","🎯 "+td+"/"+g+" today"].concat(due?["📚 "+due+" due"]:[]).concat(dl!=null&&dl>=0?["⏳ "+dl+"d to exam"]:[]).join(" · ");
+    var face=el.querySelector(".wb").src;
+    menu.innerHTML='<div class="hd"><span class="av" style="background-image:url('+face+')" aria-hidden="true"></span><div><span class="nm" data-w="rename" data-tip="Tap to rename your wizard">'+esc(wname())+'</span><div class="sub">'+stat+'</div></div><button type="button" class="x" data-w="close" aria-label="Close" data-tip="Close">×</button></div>'+
+      '<div class="chips">'+chips()+'</div><div class="log" aria-live="polite"></div>'+
+      '<form>'+(SR?'<button type="button" class="mic" data-w="mic" aria-label="Speak to '+esc(wname())+'" data-tip="Speak to '+esc(wname())+'; he answers when you stop">🎙️</button>':'')+'<input type="text" placeholder="Ask '+esc(wname())+' anything…" aria-label="Message '+esc(wname())+'"><button type="submit" data-tip="Send">Send</button></form>';
+    menu.classList.add("show"); drawLog();
+    menu.querySelector("form").addEventListener("submit",function(e){ e.preventDefault(); var i=this.querySelector("input"), v=i.value.trim(); if(!v) return; i.value=""; wizSay(v); });
+    if(!noFocus) setTimeout(function(){ var i=menu.querySelector("form input"); if(i&&innerWidth>700) i.focus(); },50);
+  }
+  function rename(){ var n=menu.querySelector(".nm"); if(!n) return; var i=document.createElement("input"); i.className="nmi"; i.value=wname(); i.maxLength=20; n.replaceWith(i); i.focus(); i.select();
+    function done(){ var v=i.value.trim(); if(v) ST.name=v; save(); openMenu(true); } i.addEventListener("keydown",function(e){ if(e.key==="Enter") done(); if(e.key==="Escape") openMenu(true); }); i.addEventListener("blur",done); }
+  function micGo(btn){ if(!SR) return; if(rec){ try{ rec.stop(); }catch(e){} return; }
+    rec=new SR(); rec.lang=(document.documentElement.lang||"en")+"-"+((document.documentElement.lang||"en")==="ur"?"PK":"US"); rec.interimResults=true;
+    var inp=menu.querySelector("form input"); btn.classList.add("on");
+    rec.onresult=function(e){ var t=""; for(var i=0;i<e.results.length;i++) t+=e.results[i][0].transcript; inp.value=t; };
+    rec.onend=function(){ btn.classList.remove("on"); rec=null; var v=inp.value.trim(); if(v){ inp.value=""; wizSay(v); } };
+    rec.onerror=function(){ btn.classList.remove("on"); rec=null; };
+    try{ rec.start(); }catch(e){ btn.classList.remove("on"); rec=null; } }
+
+  /* ---------- guided page tour: fly, walk, explain ---------- */
+  var TR=null, fly=null, sayBox=null;
+  function trEls(){
+    if(!fly){ fly=document.createElement("div"); fly.id="wzFly"; fly.innerHTML='<img class="bd" alt="" src="'+el.querySelector(".wb").src+'"><img class="ww" alt="" src="'+el.querySelector(".ww").src+'">'; document.body.appendChild(fly);
+      sayBox=document.createElement("div"); sayBox.id="wzSay"; sayBox.setAttribute("role","dialog"); sayBox.setAttribute("aria-label","Wizard explanation"); document.body.appendChild(sayBox);
+      sayBox.addEventListener("click",function(e){ var b=e.target.closest("[data-t]"); if(!b||!TR) return; var k=b.dataset.t;
+        if(picBusy||QZ2) return; if(k==="next") trGo(TR.i+1); else if(k==="back") trGo(TR.i-1); else if(k==="stop") trEnd(); else if(k==="look"){ var se=TR.stops[TR.i].el, im=se.tagName==="IMG"?se:se.querySelector("img"); if(im) lookAndQuiz({src:im.currentSrc||im.src,title:im.alt||"the picture on this page"}); } else if(k==="pic"){ var sp=TR.plan[TR.i]; var term=sp.img||(TR.stops[TR.i].t.split("\n")[0]||"").replace(/[^\w\s'-]/g," ").trim().slice(0,60); fetchPicture(term,"Let me grab a picture of that."); } else if(k==="snd"){ ST.voice=!ST.voice; save(); if(!ST.voice) try{ speechSynthesis.cancel(); }catch(x){} trShow(); }
+        else if(k==="show"){ var st=TR.plan[TR.i]; var r=st&&st.go; var lbl=st&&st.goLabel; trEnd(true); if(r&&A()){ A().go(r); setTimeout(function(){ say("✨ Here it is"+(lbl?": "+esc(lbl):"")+". Tap me and choose Explain this page to walk through it.",null,null,7000); },700); } } });
+      addEventListener("keydown",function(e){ if(!TR) return; if(e.key==="ArrowRight") trGo(TR.i+1); else if(e.key==="ArrowLeft") trGo(TR.i-1); else if(e.key==="Escape") trEnd(); });
+      addEventListener("resize",function(){ if(TR) trPlace(true); });
+    }
+  }
+  function vis(x){ var r=x.getBoundingClientRect(); return r.width>0&&r.height>0&&getComputedStyle(x).visibility!=="hidden"; }
+  function txt(x){ return (x.innerText||"").replace(/\s+/g," ").trim(); }
+  function collect(){
+    var app=document.getElementById("app"); if(!app) return [];
+    var C=[].slice.call(app.querySelectorAll("h1,h2,h3,h4,p,li,table,figure,blockquote,.card,.opt,pre,.tblock,img,svg.dg,.qstem,.ans"));
+    C=C.filter(function(x){ if(!vis(x)) return false; if(x.closest("#selbar,#tip,nav,.side,.crumbs,button,.chip,.pill,.stats")) return false; var t=txt(x); return /^(IMG|SVG|TABLE|FIGURE)$/i.test(x.tagName)||t.length>=18; });
+    C=C.filter(function(x){ return !C.some(function(y){ return y!==x && y.contains(x) && !/^H[1-4]$/.test(y.tagName); }); });
+    var secs=[], cur=null;
+    C.forEach(function(x){ var head=/^H[1-4]$/.test(x.tagName);
+      if(head||!cur||cur.t.length>700){ cur={el:x,t:"",n:0}; secs.push(cur); }
+      var t=x.tagName==="IMG"?"[picture: "+(x.alt||"diagram")+"]":x.tagName==="TABLE"?"[table] "+txt(x).slice(0,400):txt(x);
+      cur.t+=(cur.t?"\n":"")+t; cur.n++; });
+    secs=secs.filter(function(s){ return s.t.length>25; });
+    while(secs.length>9){ var j=0,best=1e9; for(var i=0;i<secs.length-1;i++){ var L=secs[i].t.length+secs[i+1].t.length; if(L<best){ best=L; j=i; } } secs[j].t+="\n"+secs[j+1].t; secs.splice(j+1,1); }
+    return secs.map(function(s){ return {el:s.el,t:s.t.slice(0,900)}; });
+  }
+  function startTour(){
+    closeMenu(); hush(); trEls();
+    var stops=collect(); if(!stops.length){ say("🤔 There's not much on this page to explain. Open a subject, notes or a quiz and ask me again!",null,null,6000); return; }
+    TR={stops:stops,plan:null,i:-1,intro:"",outro:"",ready:false};
+    el.classList.add("away"); var w=el.querySelector(".wz").getBoundingClientRect();
+    fly.style.transition="none"; fly.style.left=w.left+"px"; fly.style.top=w.top+"px"; fly.className=""; void fly.offsetWidth; fly.style.transition="";
+    trIntroFly();
+    var a=A(), routes=a&&a.routes?a.routes():[];
+    var SHAPE='{"intro":"one sentence","stops":[{"i":0,"say":"...","go":"route or empty","goLabel":"short label or empty","img":"Wikipedia search term for a helpful picture, or empty"}],"outro":"one encouraging sentence"}';
+    var prompt="You are walking a student through the page they are looking at, like a friendly tour guide moving from section to section. For EACH numbered section below, write 2 to 4 short sentences in plain words that explain the concept or idea with exam focus. If a section has a question, explain how to answer it and give the answer. If a section has a diagram or table, say what to notice in it. If seeing an example, diagram or practice somewhere else in the app would really help, add a route from this list only: "+JSON.stringify(routes)+". If a real photo or diagram would make a section much easier to understand (an atom, a cell, a map, a machine, a historical person or place), add img: a short, specific Wikipedia search term, for at most 3 sections. Reply with ONLY JSON, no other text, in this shape: "+SHAPE+".\n\nSECTIONS:\n"+stops.map(function(s,i){ return "["+i+"] "+s.t; }).join("\n\n");
+    if(!a||!a.wizAsk){ trLocal(); return; }
+    a.wizAsk(prompt,wname(),[],{bubble:document.createElement("div"),tool:function(){},
+      ok:function(ans){ if(!TR) return; var j=null; try{ var m=String(ans||"").match(/\{[\s\S]*\}/); j=JSON.parse(m?m[0]:ans); }catch(x){}
+        if(!j||!j.stops||!j.stops.length){ trLocal(); return; }
+        var by={}; j.stops.forEach(function(x){ if(x&&typeof x.i==="number"&&x.say) by[x.i]=x; });
+        TR.plan=TR.stops.map(function(s,i){ var x=by[i]||{}; var ok=x.go&&routes.some(function(r){ return r.route===x.go; }); return {say:x.say||"",go:ok?x.go:"",goLabel:ok?(x.goLabel||"Show me"):""}; }).filter(function(x){ return x.say; }).length?TR.stops.map(function(s,i){ var x=by[i]||{}; var ok=x.go&&routes.some(function(r){ return r.route===x.go; }); return {say:x.say||"(Nothing special to add here.)",go:ok?x.go:"",goLabel:ok?(x.goLabel||"Show me"):"",img:(x.img||"").slice(0,60)}; }):null;
+        if(!TR.plan){ trLocal(); return; }
+        TR.intro=j.intro||""; TR.outro=j.outro||""; TR.ready=true; if(TR.i<0) trGo(0); },
+      err:function(msg,nokey){ if(!TR) return; trLocal(nokey?"I can't reach my AI here (no key), so here's a quick walk-through of the main points.":"My crystal ball is cloudy right now, so here's a quick walk-through of the main points."); } });
+  }
+  function firstSent(t,n){ var s=t.replace(/\n+/g," ").match(/[^.!?]+[.!?]+/g)||[t]; return s.slice(0,n||2).join(" ").slice(0,320); }
+  function trLocal(note){ if(!TR) return; TR.plan=TR.stops.map(function(s){ var lines=s.t.split("\n"); return {say:"**"+lines[0].slice(0,80)+"**"+(lines.length>1?"\n\n"+firstSent(lines.slice(1).join(" "),2):""),go:"",goLabel:""}; }); TR.intro=note||""; TR.ready=true; if(TR.i<0) trGo(0); }
+  function trIntroFly(){
+    var s0=TR.stops[0].el; try{ s0.scrollIntoView({behavior:"smooth",block:"center"}); }catch(x){ s0.scrollIntoView(); }
+    setTimeout(function(){ if(!TR) return; trMove(s0,true); sayBox.className="show"; sayBox.innerHTML='<div class="hd">🧙 <b>'+esc(wname())+'</b> is reading this page…</div><div class="bd2"><span class="dots"><i></i><i></i><i></i></span></div><div class="ctl"><button type="button" data-t="stop" class="sp" data-tip="Stop the tour">✕ Stop</button></div>'; trPlace(); },450);
+  }
+  function trail(){ if(!fly) return; for(var k=0;k<3;k++){ var t=document.createElement("i"); t.className="trail"; t.style.setProperty("--tx",(-10-Math.random()*20)+"px"); t.style.setProperty("--ty",(Math.random()*20-10)+"px"); t.style.background=["#ffe27a","#9fe3ff","#ffb3e6"][k]; fly.appendChild(t); setTimeout(function(x){ return function(){ x.remove(); }; }(t),950); } }
+  function trMove(target,forceFly){
+    var r=target.getBoundingClientRect(), W=fly.offsetWidth, Hh=fly.offsetHeight, x, y;
+    if(r.left>W+16) x=r.left-W-8; else if(innerWidth-r.right>W+16) x=r.right+8; else x=Math.max(4,Math.min(innerWidth-W-4,r.left-6));
+    y=Math.max(60,Math.min(innerHeight-Hh-10,r.top+Math.min(r.height/2,70)-Hh/2));
+    var cx=parseFloat(fly.style.left)||0, cy=parseFloat(fly.style.top)||0, dist=Math.hypot(x-cx,y-cy);
+    var walk=!forceFly && dist<260 && Math.abs(y-cy)<120;
+    fly.classList.remove("talk","fly","walk"); fly.classList.add(walk?"walk":"fly"); fly.classList.toggle("face-l",x<cx-4);
+    fly.style.transitionDuration=walk?Math.max(.5,dist/220)+"s":".9s";
+    fly.style.left=x+"px"; fly.style.top=y+"px";
+    var tt=walk?null:setInterval(trail,110);
+    setTimeout(function(){ clearInterval(tt); if(!fly) return; fly.classList.remove("fly","walk","face-l"); if(TR) fly.classList.add("talk"); trPlace(); },walk?Math.max(500,dist/220*1000):900);
+  }
+  function trPlace(reMove){
+    if(!TR||!sayBox) return; if(reMove&&TR.i>=0) { var st=TR.stops[TR.i]; if(st) trMove(st.el,true); }
+    if(innerWidth<=700) return;
+    if(pic&&pic.classList.contains("show")){ var pr=pic.getBoundingClientRect(), bw0=sayBox.offsetWidth||330, bh0=sayBox.offsetHeight||160, px=Math.max(8,Math.min(innerWidth-bw0-8,pr.left)), py=pr.bottom+12;
+      if(py+bh0>innerHeight-8) py=pr.top-bh0-12;
+      if(py<64){ py=Math.max(64,Math.min(innerHeight-bh0-8,pr.top)); px=pr.right+14; if(px+bw0>innerWidth-8) px=Math.max(8,pr.left-bw0-14-(fly.offsetWidth||0)); }
+      sayBox.style.left=px+"px"; sayBox.style.top=py+"px"; return; }
+    var fx=parseFloat(fly.style.left)||0, fy=parseFloat(fly.style.top)||0, W=fly.offsetWidth, bw=sayBox.offsetWidth||330, bh=sayBox.offsetHeight||160;
+    var x=fx+W+10; if(x+bw>innerWidth-8) x=fx-bw-10; if(x<8) x=Math.max(8,Math.min(innerWidth-bw-8,fx)); 
+    var y=Math.max(64,Math.min(innerHeight-bh-10,fy-10)); if(x>=fx-bw-10&&x<=fx+W&&x+bw>fx) y=Math.min(innerHeight-bh-10,fy+fly.offsetHeight+8);
+    sayBox.style.left=x+"px"; sayBox.style.top=y+"px";
+  }
+  function speak(t){ if(!ST.voice||!window.speechSynthesis) return; try{ speechSynthesis.cancel(); var u=new SpeechSynthesisUtterance(t.replace(/[*_#`>]/g,"")); u.rate=1.02; speechSynthesis.speak(u); }catch(x){} }
+  function trShow(keepPic){
+    if(!TR||!TR.plan) return; var st=TR.plan[TR.i], n=TR.plan.length, last=TR.i===n-1; if(!keepPic&&!picBusy) picHide();
+    var body=(TR.i===0&&TR.intro?"_"+TR.intro+"_\n\n":"")+st.say+(last&&TR.outro?"\n\n"+TR.outro:"");
+    sayBox.className="show";
+    sayBox.innerHTML='<div class="hd">🧙 <b>'+esc(wname())+'</b> · stop '+(TR.i+1)+' of '+n+'</div><div class="bd2">'+mdx(body)+'</div><div class="ctl">'+
+      (TR.i>0?'<button type="button" data-t="back" data-tip="Previous section (←)">◀ Back</button>':'')+
+      '<button type="button" data-t="next" class="nx" data-tip="'+(last?"Finish the tour":"Next section (→)")+'">'+(last?"✓ Done":"Next ▶")+'</button>'+
+      (st.go?'<button type="button" data-t="show" class="sm" data-tip="Take me there">'+esc(st.goLabel||"Show me")+' →</button>':'')+
+      (TR.stops[TR.i].el.querySelector&&(TR.stops[TR.i].el.querySelector("img")||(TR.stops[TR.i].el.tagName==="IMG"))?'<button type="button" data-t="look" data-tip="'+esc(wname())+' studies this picture and gives you a timed challenge">🔍 Look at this picture</button>':'')+
+      (st.picShown?'':'<button type="button" data-t="pic" data-tip="'+esc(wname())+' fetches a picture of this from Wikipedia">🖼️ Picture</button>')+
+      (window.speechSynthesis?'<button type="button" data-t="snd" class="snd'+(ST.voice?" on":"")+'" data-tip="Read my explanations aloud">'+(ST.voice?"🔊":"🔈")+'</button>':'')+
+      '<button type="button" data-t="stop" class="sp" data-tip="Stop the tour (Esc)">✕</button></div>';
+    trPlace(); speak(body);
+    if(st.img&&!st.picShown&&!st.picTried&&!keepPic){ st.picTried=true; var me=TR.i; setTimeout(function(){ if(TR&&TR.i===me&&!picBusy) fetchPicture(st.img,"Wait, a picture will make this click."); },2600); }
+  }
+  function trGo(i){
+    if(!TR) return; if(!TR.plan){ return; }
+    if(i>=TR.plan.length){ trEnd(); return; } if(i<0) i=0;
+    endVfx(); if(TR.i>=0&&TR.stops[TR.i]) TR.stops[TR.i].el.classList.remove("wz-focus");
+    TR.i=i; var e=TR.stops[i].el; e.classList.add("wz-focus");
+    var r=e.getBoundingClientRect(), inView=r.top>70&&r.bottom<innerHeight-40;
+    sayBox.classList.remove("show");
+    if(!inView){ try{ e.scrollIntoView({behavior:"smooth",block:"center"}); }catch(x){ e.scrollIntoView(); } setTimeout(function(){ if(TR&&TR.i===i){ trMove(e); setTimeout(function(){ if(TR&&TR.i===i) trShow(); },950); } },420); }
+    else { trMove(e); setTimeout(function(){ if(TR&&TR.i===i) trShow(); },700); }
+  }
+
+  /* ---------- fetching a picture: run off, haul it in, maybe fall over ---------- */
+  var pic=null, rope=null, picBusy=false;
+  function picEls(){ if(pic) return; pic=document.createElement("div"); pic.id="wzPic"; document.body.appendChild(pic); rope=document.createElement("div"); rope.id="wzRope"; document.body.appendChild(rope);
+    pic.addEventListener("click",function(e){ if(e.target.closest(".x")) picHide(); }); }
+  function picHide(){ if(pic){ pic.className=""; pic.innerHTML=""; } if(rope) rope.style.display="none"; }
+  function findPic(term){
+    var q=encodeURIComponent(term);
+    var w="https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=pageimages|info&inprop=url&piprop=thumbnail&pithumbsize=640&generator=search&gsrlimit=3&gsrsearch="+q;
+    var c="https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=3&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640&gsrsearch="+q;
+    function first(o,f){ var ps=o&&o.query&&o.query.pages; if(!ps) return null; var arr=Object.keys(ps).map(function(k){ return ps[k]; }).sort(function(a,b){ return (a.index||0)-(b.index||0); }); for(var i=0;i<arr.length;i++){ var r=f(arr[i]); if(r) return r; } return null; }
+    return fetch(w).then(function(r){ return r.json(); }).then(function(o){ return first(o,function(p){ return p.thumbnail&&{src:p.thumbnail.source,title:p.title,url:p.fullurl||("https://en.wikipedia.org/wiki/"+encodeURIComponent(p.title)),from:"Wikipedia",w:p.thumbnail.width,h:p.thumbnail.height}; }); })
+      .catch(function(){ return null; })
+      .then(function(r){ if(r) return r; return fetch(c).then(function(x){ return x.json(); }).then(function(o){ return first(o,function(p){ var ii=p.imageinfo&&p.imageinfo[0]; return ii&&/\.(png|jpe?g|svg|gif|webp)$/i.test(ii.url)&&{src:ii.thumburl||ii.url,title:p.title.replace(/^File:/,"").replace(/\.[a-z]+$/i,""),url:ii.descriptionurl,from:"Wikimedia Commons",w:ii.thumbwidth,h:ii.thumbheight}; }); }).catch(function(){ return null; }); });
+  }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function flyTo(x,y,mode,dur){ fly.classList.remove("talk","fly","walk","pull"); if(mode) fly.classList.add(mode); fly.style.transitionDuration=(dur||.9)+"s"; fly.style.left=x+"px"; fly.style.top=y+"px"; return wait((dur||.9)*1000); }
+  function bubbleTxt(h){ sayBox.className="show"; sayBox.innerHTML='<div class="hd">🧙 <b>'+esc(wname())+'</b></div><div class="bd2">'+h+'</div>'; trPlace(); }
+  function ropeTick(){ if(!rope||rope.style.display==="none") return; var a=fly.getBoundingClientRect(), b=pic.getBoundingClientRect(); var x1=a.left+a.width*.85, y1=a.top+a.height*.45, x2=b.left+4, y2=b.top+b.height*.5; var L=Math.hypot(x2-x1,y2-y1), ang=Math.atan2(y2-y1,x2-x1);
+    rope.style.left=x1+"px"; rope.style.top=y1+"px"; rope.style.width=L+"px"; rope.style.transform="rotate("+ang+"rad)"; requestAnimationFrame(ropeTick); }
+  function fetchPicture(term,why){
+    if(picBusy||!TR) return; picBusy=true; picEls(); picHide(); speak("");
+    var stopI=TR.i, homeX=parseFloat(fly.style.left)||0, homeY=parseFloat(fly.style.top)||0;
+    var hard=/diagram|structure|cycle|system|anatomy|circuit|mechanism|process|cell|organ|engine|map/i.test(term)||Math.random()<.3;
+    bubbleTxt("<p>"+esc(why||"A picture will help here.")+" <b>Be right back, stay here!</b> 🏃</p>");
+    var found=null, got=findPic(term).then(function(r){ found=r; });
+    return wait(900).then(function(){ sayBox.className=""; fly.classList.remove("face-l"); return flyTo(innerWidth+40,homeY,"walk",.9); })
+    .then(function(){ return Promise.all([got,wait(900)]); })
+    .then(function(){
+      if(!TR||TR.i!==stopI){ picBusy=false; return; }
+      if(!found){ return flyTo(homeX,homeY,"walk",.9).then(function(){ react("shrug",900); bubbleTxt("<p>😅 I searched the whole library but couldn't find a good picture of <b>"+esc(term)+"</b>. Sorry!</p>"); picBusy=false; return wait(2200).then(trShow); }); }
+      var PW=Math.min(320,innerWidth*.62), tx=Math.max(10,Math.min(innerWidth-PW-10,(innerWidth-PW)/2+60)), ty=Math.max(70,Math.min(innerHeight-330,homeY-40));
+      pic.innerHTML='<button type="button" class="x" aria-label="Close picture" data-tip="Close the picture">✕</button><img alt="" src="'+found.src+'"><div class="cap"><span>'+esc(found.title)+'</span><a href="'+found.url+'" target="_blank" rel="noopener" data-tip="Open the source page">'+found.from+' ↗</a></div>';
+      pic.style.transition="none"; pic.style.left=(innerWidth+fly.offsetWidth+30)+"px"; pic.style.top=ty+"px"; pic.className="show"; void pic.offsetWidth; pic.style.transition="";
+      fly.style.transition="none"; fly.style.left=(innerWidth+5)+"px"; fly.style.top=(ty+40)+"px"; void fly.offsetWidth; fly.style.transition="";
+      rope.style.display="block"; requestAnimationFrame(ropeTick);
+      var startPicX=innerWidth+fly.offsetWidth+30, steps=hard?6:4, gap=fly.offsetWidth+40;
+      var chain=Promise.resolve();
+      for(var k=1;k<=steps;k++)(function(k){ chain=chain.then(function(){
+        var px=startPicX+(tx-startPicX)*k/steps, wx=px-gap;
+        fly.classList.remove("walk"); fly.classList.add("pull"); fly.style.transitionDuration=".35s"; fly.style.left=wx+"px";
+        return wait(170).then(function(){ pic.style.left=px+"px"; return wait(380); }); }); })(k);
+      return chain.then(function(){
+        if(hard){ fly.classList.remove("pull"); fly.classList.add("fall"); fly.insertAdjacentHTML("beforeend",'<span class="dizzy">💫</span>'); pic.classList.add("land"); rope.style.display="none";
+          bubbleTxt("<p><b>Oof!</b> 😵 This one was heavy"+(/diagram|structure|cycle|system|anatomy|circuit|mechanism|process/i.test(term)?". It's a complicated one, so let's look closely.":".")+"</p>");
+          return wait(1500).then(function(){ fly.classList.remove("fall"); var dz=fly.querySelector(".dizzy"); if(dz) dz.remove(); }); }
+        fly.classList.remove("pull"); rope.style.display="none"; pic.classList.add("land"); react("cheer",700); return wait(200); })
+      .then(function(){ var pr=pic.getBoundingClientRect(); return flyTo(Math.max(4,pr.left-fly.offsetWidth-6),Math.max(60,pr.top+20),"walk",.5); })
+      .then(function(){ fly.classList.add("talk"); picBusy=false; if(TR){ TR.plan[TR.i].picShown=true; lookAndQuiz(found); } });
+    });
+  }
+
+  /* ---------- looking at a picture, teaching, and a timed challenge spell ---------- */
+  var rune=null, clock=null, QZ2=null;
+  function vfxEls(){ if(rune) return; rune=document.createElement("div"); rune.id="wzRune"; rune.innerHTML="<i></i><i></i><b><span>ᚠ</span><span>✦</span><span>ᛟ</span><span>✧</span><span>ᚱ</span></b>"; document.body.appendChild(rune); clock=document.createElement("div"); clock.id="wzClock"; clock.innerHTML="<span></span>"; document.body.appendChild(clock); }
+  function burstAt(x,y,n){ var cols=["#ffe27a","#b48cff","#7fe3ff","#ffb3e6"]; for(var k=0;k<(n||14);k++){ var b=document.createElement("i"); b.className="wzBurst"; var a=Math.random()*6.28, r=20+Math.random()*40; b.style.left=x+"px"; b.style.top=y+"px"; b.style.background=cols[k%4]; b.style.setProperty("--dx",Math.cos(a)*r+"px"); b.style.setProperty("--dy",Math.sin(a)*r+"px"); document.body.appendChild(b); setTimeout(function(q){ return function(){ q.remove(); }; }(b),1100); } }
+  function headPos(){ var r=fly.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top}; }
+  function placeVfx(){ if(!QZ2) return; var r=fly.getBoundingClientRect(); rune.style.left=(r.left+r.width/2-60)+"px"; rune.style.top=(r.bottom-22)+"px"; clock.style.left=(r.left+r.width/2-27)+"px"; clock.style.top=(r.top-62)+"px"; requestAnimationFrame(placeVfx); }
+  function toData(src){ if(/^data:/.test(src)) return Promise.resolve(src); return fetch(src).then(function(r){ return r.blob(); }).then(function(b){ return new Promise(function(res){ var fr=new FileReader(); fr.onload=function(){ res(fr.result); }; fr.onerror=function(){ res(null); }; fr.readAsDataURL(b); }); }).catch(function(){ return null; }); }
+  function lookAndQuiz(img){
+    var a=A(); if(!TR||!a||!a.wizAsk){ trShow(true); return; }
+    var me=TR.i; fly.classList.add("talk"); picBusy=true;
+    sayBox.className="show"; sayBox.innerHTML='<div class="hd">🧙 <b>'+esc(wname())+'</b> is studying the picture 🔍</div><div class="bd2"><span class="dots"><i></i><i></i><i></i></span></div>'; trPlace();
+    var topic=(TR.stops[me].t.split("\n")[0]||"").slice(0,120);
+    toData(img.src).then(function(data){
+      var QS='{"teach":"2-3 sentences on what to notice","q":"one question about the picture","options":["A","B","C"],"answer":0,"why":"one sentence","secs":30}';
+      var prompt="I fetched this picture to help a student understand '"+topic+"'. The picture is: '"+(img.title||"a picture")+"'"+(data?" (attached)":"")+". Look at it closely. Teach what to notice in it in 2-3 short sentences, then ask ONE question the student can answer by looking at the picture and thinking (multiple choice, 3 options, exactly one correct). Pick secs between 20 and 45 for how long a student needs. Reply with ONLY JSON in this shape: "+QS;
+      a.wizAsk(prompt,wname(),[],{bubble:document.createElement("div"),tool:function(){},
+        ok:function(ans){ picBusy=false; if(!TR||TR.i!==me) return; var j=null; try{ var m=String(ans||"").match(/\{[\s\S]*\}/); j=JSON.parse(m?m[0]:ans); }catch(x){}
+          if(!j||!j.q||!j.options||j.options.length<2){ trShow(true); return; }
+          sayBox.className="show"; sayBox.innerHTML='<div class="hd">🧙 <b>'+esc(wname())+'</b> · about the picture</div><div class="bd2">'+mdx(j.teach||"")+'</div><div class="ctl"><button type="button" class="nx" data-q="ready" data-tip="Start the timed challenge">I&#39;m ready, test me ✨</button><button type="button" data-q="skip" data-tip="Skip the challenge">Skip</button></div>'; trPlace(); speak(j.teach||"");
+          sayBox.onclick=function(e){ var b=e.target.closest("[data-q]"); if(!b) return; sayBox.onclick=null; if(b.dataset.q==="ready") castChallenge(j); else trShow(true); };
+        },
+        err:function(){ picBusy=false; trShow(true); } },{imgs:data?[{src:data}]:[]});
+    });
+  }
+  function castChallenge(j){
+    vfxEls(); var secs=Math.max(15,Math.min(60,+j.secs||30)), left=secs, ans=Math.max(0,Math.min(j.options.length-1,+j.answer||0));
+    QZ2={j:j}; fly.classList.remove("talk"); fly.classList.add("pull");
+    sayBox.className="show cast"; sayBox.innerHTML='<div class="hd">🧙 <b>'+esc(wname())+'</b> casts a timer spell…</div><div class="bd2"><p><b>Solve this!</b> '+esc(j.q)+'</p></div><div class="opts">'+j.options.map(function(o,i){ return '<button type="button" data-o="'+i+'">'+"ABC"[i]+") "+esc(o)+'</button>'; }).join("")+'</div>'; trPlace();
+    rune.className="on"; requestAnimationFrame(placeVfx);
+    var hp=headPos(); burstAt(hp.x+20,hp.y+30,18);
+    setTimeout(function(){ if(!QZ2) return; fly.classList.remove("pull"); fly.classList.add("talk"); clock.className="on"; tickC(); },600);
+    speak("Solve this! "+j.q);
+    function tickC(){ if(!QZ2) return; clock.querySelector("span").textContent=left; clock.style.setProperty("--p",(100*left/secs)+"%"); clock.classList.toggle("hurry",left<=5); if(left<=0){ finish(-1); return; } left--; QZ2.t=setTimeout(tickC,1000); }
+    function finish(pick){ if(!QZ2) return; clearTimeout(QZ2.t); QZ2=null; var ok=pick===ans; rune.className=""; var c=clock.getBoundingClientRect(); clock.className="on pop"; setTimeout(function(){ clock.className=""; },500);
+      sayBox.querySelectorAll(".opts button").forEach(function(b,i){ b.disabled=true; if(i===ans) b.classList.add("right"); else if(i===pick) b.classList.add("wrong"); });
+      sayBox.classList.remove("cast");
+      var msg=pick<0?"⌛ <b>Time's up!</b> The answer was <b>"+"ABC"[ans]+"</b>. ":ok?"✨ <b>Correct!</b> ":"Not quite. The answer is <b>"+"ABC"[ans]+"</b>. ";
+      if(ok){ burstAt(c.left+27,c.top+27,26); react("cheer",900); try{ dispatchEvent(new CustomEvent("ol:answer",{detail:{ok:true}})); }catch(x){} } else react("shrug",900);
+      var d=document.createElement("div"); d.className="bd2"; d.style.marginTop="8px"; d.innerHTML="<p>"+msg+esc(j.why||"")+"</p>"; sayBox.appendChild(d);
+      var ctl=document.createElement("div"); ctl.className="ctl"; ctl.innerHTML='<button type="button" class="nx" data-q="cont" data-tip="Back to the tour">Continue ▶</button>'; sayBox.appendChild(ctl); trPlace(); speak((pick<0?"Time's up! ":ok?"Correct! ":"Not quite. ")+(j.why||""));
+      ctl.querySelector("button").onclick=function(){ trShow(true); }; }
+    sayBox.querySelectorAll(".opts button").forEach(function(b){ b.onclick=function(){ finish(+b.dataset.o); }; });
+  }
+  function endVfx(){ if(QZ2){ clearTimeout(QZ2.t); QZ2=null; } if(rune) rune.className=""; if(clock) clock.className=""; if(sayBox) sayBox.onclick=null; }
+  function trEnd(quick){
+    if(!TR) return; endVfx(); picHide(); picBusy=false; TR.stops.forEach(function(s){ s.el.classList.remove("wz-focus"); }); TR=null; try{ speechSynthesis.cancel(); }catch(x){}
+    sayBox.className=""; var w=el.querySelector(".wz").getBoundingClientRect();
+    fly.classList.remove("talk","walk"); fly.classList.add("fly"); fly.style.transitionDuration=".9s"; var tt=setInterval(trail,110);
+    fly.style.left=w.left+"px"; fly.style.top=w.top+"px";
+    setTimeout(function(){ clearInterval(tt); fly.className=""; fly.style.left="-200px"; el.classList.remove("away"); if(!quick){ react("cheer",800); fireworks(10); } },950);
+  }
+  window.addEventListener("hashchange",function(){ if(TR) trEnd(true); });
   menu.addEventListener("click",function(e){ var b=e.target.closest("[data-w]"); if(!b) return; var k=b.dataset.w, a=A();
-    if(k==="close") return closeMenu();
+    if(k==="close") return closeMenu(); if(k==="rename") return rename(); if(k==="mic") return micGo(b);
+    if(k==="plan") return wizSay("Plan my study for today. Use my due cards, weak topics, daily goal and exam date. Give a short timed plan that fits in about 2 hours, with breaks.","🗓️ Plan my day");
+    if(k==="explain") return startTour();
+    if(k==="settings"){ closeMenu(); if(a) a.go("settings"); return; }
     closeMenu();
     if(k==="tour"){ if(window.olTour) window.olTour(); return; }
     if(k==="hide"){ window.cozyWizToggle(false); return; }
     if(k==="focus") return startTimer("focus",25); if(k==="focus50") return startTimer("focus",50); if(k==="stop") return stopTimer();
     if(!a) return;
-    if(k==="mic") a.mic(); else if(k==="review") a.act(a.due()?"review-due":"continue"); else if(k==="continue") a.act("continue");
-    else if(k==="weak") a.act("weak-quiz");
-    else if(k==="plan") a.ask("Plan my study for today. Use my due cards, weak topics, daily goal and exam date. Give a short timed plan (for example 4:00 to 4:25 …) that fits in about 2 hours, with breaks.");
-    else if(k==="explain") a.explainPage();
+    if(k==="review") a.act(a.due()?"review-due":"continue"); else if(k==="continue") a.act("continue"); else if(k==="weak") a.act("weak-quiz");
   });
   document.addEventListener("pointerdown",function(e){ if(menu.classList.contains("show") && !e.target.closest("#wzMenu,#cozyWiz")) closeMenu(); });
   document.addEventListener("keydown",function(e){ if(e.key==="Escape") closeMenu(); });
@@ -6736,7 +7053,7 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
   }
   document.addEventListener("pointerover",function(e){
     if(e.pointerType && e.pointerType!=="mouse") return;
-    var el=e.target.closest && e.target.closest(SEL); if(!el || el.closest("[data-tip]") || el.dataset.autotip) return;
+    var el=e.target.closest && e.target.closest(SEL); if(!el || el.closest("[data-tip]") || el.dataset.autotip || el.closest("#wzSay,#wzMenu,#wzPic,#cozyWiz,#selbar")) return;
     el.dataset.autotip="1"; var t=""; try{ t=tipFor(el); }catch(x){}
     if(t) el.setAttribute("data-tip",t);
   },true);
