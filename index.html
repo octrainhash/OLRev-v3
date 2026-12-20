@@ -589,7 +589,7 @@ function gradeLabel(){ return ((typeof S!=="undefined"&&S&&S.examFor)?"Preparing
 function sysPicker(act){ return BOARDS.map(function(b){ var L=TRACKS.filter(function(k){ return SYSTEMS[k].board===b[0]; }); return '<h3 class="sys-board" style="margin:14px 0 6px">'+b[1]+'</h3><div class="grid">'+L.map(function(t){ return '<button type="button" class="mod glass" data-act="'+act+'" data-t="'+t+'" aria-pressed="'+(TRACK_RAW===t)+'" style="text-align:left;cursor:pointer"><div class="mod-h"><span class="em">'+SYSTEMS[t].icon+'</span><div><h3>'+SYSTEMS[t].name+'</h3><small>'+esc(SYSTEMS[t].tip)+'</small></div></div></button>'; }).join("")+'</div>'; }).join(""); }
 
 /* ---------- first-run setup: system → grade → exam ---------- */
-var WIZ_EX={"Class test":["📝","Class test","Short tests on recent topics"],"Midterm":["📘","Midterm","Topics taught up to the midterm"],"Finals":["🏁","Final term","The whole school year"],"Pre-mock":["🧪","Pre-mock","Full syllabus, first full run"],"Mock":["🎯","Mock","Full syllabus under exam conditions"],"CIE":["🎓","CIE exam","The real Cambridge exam, full syllabus"],"Board":["🏛️","Board exam","The real board exam, full syllabus"]};
+var WIZ_EX={"Class test":["📝","Class test","Short tests on recent topics"],"Midterm":["📘","Midterm","Topics taught up to the midterm"],"Finals":["🏁","Final term","The whole school year"],"Pre-mock":["🧪","Pre-mock","Full syllabus, first full run"],"Mock":["🎯","Mock","Full syllabus under exam conditions"],"CIE":["🎓","CIE exam","The real Cambridge exam, full syllabus"],"Board":["🏛️","Board exam","The real board exam, full syllabus"],"Edexcel":["📘","Edexcel exam","The real Pearson Edexcel exam, full specification"],"OxfordAQA":["📗","OxfordAQA exam","The real OxfordAQA exam, full specification"]};
 var WIZ_SYS=[
  {k:"ol",icon:"🎓",name:"Cambridge O Level",sub:"CIE · Classes 9 to 11",grades:[
    {k:"o1",name:"O1 (Grade 9)",sub:"First O Level year",ex:[["Midterm","full"],["Finals","full"]]},
@@ -641,7 +641,7 @@ function wizAct(a,v){
   else if(a==="wz-back"){ if(WZ.g) WZ.g=null; else WZ.s=null; }
   else if(a==="wz-exam"){
     var sy=wizFind(WZ.s,WIZ_SYS), gr=sy&&wizFind(WZ.g,sy.grades), e=gr&&gr.ex[+v]; if(!e) return;
-    S.track=SYSTEMS[e[1]]?e[1]:"mid"; S.examFor=e[0]==="CIE"||e[0]==="Board"?"Board or Cambridge exam":e[0]; S.setupSys=sy.name; S.setupGrade=gr.name; saveAll();
+    S.track=SYSTEMS[e[1]]?e[1]:"mid"; S.examFor=e[0]==="CIE"||e[0]==="Board"||e[0]==="Edexcel"||e[0]==="OxfordAQA"?"Board or Cambridge exam":e[0]; S.setupSys=sy.name; S.setupGrade=gr.name; saveAll();
     toast("Set up for "+gr.name+" · "+WIZ_EX[e[0]][1]);
     if(S.track!==curTrack()){ setTimeout(function(){ location.hash=""; location.reload(); },300); } else { renderSide(); render(); }
     return;
