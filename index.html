@@ -7349,10 +7349,11 @@ body.wiz-off #cozyWiz,body.wiz-off #wzMenu{display:none!important}
     return changed?{text:out}:null;
   }
   function walk(root){
-    if(!root||root.nodeType!==1&&root.nodeType!==3) return;
-    var tw=document.createTreeWalker(root.nodeType===3?root.parentNode:root,NodeFilter.SHOW_TEXT,{acceptNode:function(n){ for(var p=n.parentNode;p&&p!==document.body;p=p.parentNode){ if(SKIP[p.nodeName]||p.isContentEditable||(p.classList&&(p.classList.contains("mfrac")||p.classList.contains("nomath")))) return NodeFilter.FILTER_REJECT; } return /[\/^]|sqrt\(/.test(n.nodeValue)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP; }});
+    if(!root||root.nodeType!==1&&root.nodeType!==3) return; if(root.nodeType===3&&!root.parentNode) return; if(root.isConnected===false) return;
+    var base=root.nodeType===3?root.parentNode:root; if(!base||base.nodeType!==1) return;
+    var tw=document.createTreeWalker(base,NodeFilter.SHOW_TEXT,{acceptNode:function(n){ for(var p=n.parentNode;p&&p!==document.body;p=p.parentNode){ if(SKIP[p.nodeName]||p.isContentEditable||(p.classList&&(p.classList.contains("mfrac")||p.classList.contains("nomath")))) return NodeFilter.FILTER_REJECT; } return /[\/^]|sqrt\(/.test(n.nodeValue)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP; }});
     var L=[],n; while((n=tw.nextNode())) L.push(n);
-    L.forEach(function(t){ var r=conv(t.nodeValue); if(!r) return; if(r.text!==undefined){ t.nodeValue=r.text; return; } var sp=document.createElement("span"); sp.innerHTML=r.html; t.parentNode.replaceChild(sp,t); });
+    L.forEach(function(t){ var r=conv(t.nodeValue); if(!r) return; if(r.text!==undefined){ t.nodeValue=r.text; return; } if(!t.parentNode) return; var sp=document.createElement("span"); sp.innerHTML=r.html; t.parentNode.replaceChild(sp,t); });
   }
   var st=document.createElement("style"); st.textContent=".mfrac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.05;margin:0 .12em;font-size:.92em}.mfrac .mfn{border-bottom:1px solid currentColor;padding:0 .18em}.mfrac .mfd{padding:0 .18em}";
   document.head.appendChild(st);
