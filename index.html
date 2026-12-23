@@ -5643,6 +5643,10 @@ function bkLvl(b){ return b.lvl||(bkIG(b)?"IGCSE":"O Level"); }
 function bkSeries(b){ return b.series||(bkIG(b)?"Cambridge IGCSE":"Cambridge O Level"); }
 function bkCode(b){ return bkIG(b)&&BK_IGC[b.mod]?BK_IGC[b.mod]:(b.code||""); }
 var BOOKBY={}; BOOKS.forEach(function(b){ BOOKBY[b.id]=b; });
+/* every unit of the notes belongs to a book: units added later join the last textbook of their subject */
+(function bkFill(){ if(typeof SYLL==="undefined"||!SYLL.length){ setTimeout(bkFill,60); return; } var U={}; SYLL.forEach(function(x){ if(x.subj!=="full"||x.title.indexOf(" › ")<0) return; var u=x.title.replace(/^[\d.]+\s+/,"").split(" › ")[0]; if(!/^Exam (technique|guide)/.test(u)) (U[x.mod]=U[x.mod]||{})[u]=1; });
+  Object.keys(U).forEach(function(m){ var L=BOOKS.filter(function(b){ return b.mod===m&&b.kind!=="practice"; }); if(!L.length||L.some(function(b){ return b.parents==="all"; })) return; var A=L.filter(function(b){ return Array.isArray(b.parents); }); if(!A.length) return;
+    Object.keys(U[m]).forEach(function(u){ if(!A.some(function(b){ return b.parents.indexOf(u)>=0; })) A[A.length-1].parents.push(u); }); }); })();
 
 /* ---------- cover and chapter art (drawn in code, so it works offline) ---------- */
 function bkRnd(seed){ var s=seed; return function(){ s=(s*16807)%2147483647; return (s-1)/2147483646; }; }
