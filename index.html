@@ -4,6 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>OLRev</title>
+<script id="siteswitch">(function(){
+/* Site switch: SWITCH.txt in the website folder says ON or OFF. It only works on the website, never in the phone or PC app, and it never touches saved data. */
+if(!/\.github\.io$/.test(location.hostname)&&!window.__swtest) return;
+var K="siteswitch:"+location.pathname.replace(/[^\/]*$/,""), N=document.title||"This site", box=null;
+function get(){ try{ return localStorage.getItem(K)||""; }catch(e){ return ""; } }
+function set(v){ try{ v?localStorage.setItem(K,v):localStorage.removeItem(K); }catch(e){} }
+function show(msg){
+  if(!box){ box=document.createElement("div"); box.id="site-closed"; box.setAttribute("role","alertdialog"); box.tabIndex=-1;
+    box.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;background:#0b1726;color:#fff;font:17px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif;text-align:center";
+    var c=document.createElement("div"); c.style.maxWidth="440px"; c.innerHTML='<div style="font-size:46px;line-height:1">🌙</div><h1 style="font:700 26px/1.25 inherit;font-family:inherit;margin:14px 0 8px;color:#fff"></h1><p class="m" style="margin:0 0 12px;color:#dbe6f4;white-space:pre-line"></p><p style="margin:0 0 20px;color:#a9bbd1;font-size:15px">Your notes, progress and settings are still saved on this device. Please do not clear this site from your browser.</p><button type="button" style="font:600 16px system-ui,sans-serif;padding:11px 22px;border:0;border-radius:12px;background:#4da3ff;color:#06182c;cursor:pointer">Check again</button>';
+    c.querySelector("h1").textContent=N+" is closed for now"; c.querySelector("button").onclick=function(){ this.textContent="Checking…"; var b=this; check().then(function(){ b.textContent="Check again"; }); }; box.appendChild(c); }
+  box.querySelector(".m").textContent=msg||"It will be back soon.";
+  if(!box.isConnected) (document.body||document.documentElement).appendChild(box);
+  [].forEach.call(document.body?document.body.children:[],function(e){ if(e!==box) e.inert=true; }); try{ box.focus(); }catch(e){}
+}
+function hide(){ if(box&&box.isConnected) box.remove(); [].forEach.call(document.body?document.body.children:[],function(e){ e.inert=false; }); }
+function check(){ return fetch("SWITCH.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){ return r.ok?r.text():null; }).then(function(t){ if(t==null||/<html/i.test(t)) return; var L=t.replace(/\r/g,"").split("\n"), w=(L[0]||"").trim(), off=/^\W*off\b/i.test(w), on=/^\W*on\b/i.test(w); if(off){ var m=L.slice(1).filter(function(x){ return x.trim()&&x.trim()[0]!=="#"; }).join("\n").trim(); set("off "+m); show(m); } else if(on){ set(""); hide(); } }).catch(function(){}); }
+var was=get(); if(/^off/.test(was)){ show(was.slice(4)); document.addEventListener("DOMContentLoaded",function(){ if(/^off/.test(get())) show(get().slice(4)); }); }
+check(); document.addEventListener("visibilitychange",function(){ if(!document.hidden) check(); }); setInterval(check,300000);
+})();
+</script>
 <meta name="description" content="Cambridge O Level revision for The City School students: notes, flashcards, past papers, MCQ bank, mock exams and an AI tutor.">
 <meta name="theme-color" content="#0a6cff">
 <meta name="apple-mobile-web-app-capable" content="yes">
